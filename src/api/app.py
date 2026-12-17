@@ -92,6 +92,7 @@ def discover_samples(recording_id: UUID):
         return {
             "recording_id": str(recording_id),
             "source": "MusicBrainz",
+            "recording": relationships["recording"],
             "samples_from": relationships["samples_from"],
             "sampled_by": relationships["sampled_by"]
         }

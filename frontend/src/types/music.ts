@@ -6,6 +6,8 @@ export interface Track {
     release_date: string | null;
     search_score: number | null;
     source?: string;
+    release_id?: string | null;
+    artwork_url?: string | null;
 }
 
 export interface SearchResponse {
@@ -16,7 +18,14 @@ export interface SearchResponse {
 
 export interface SampleRelationships {
     recording_id: string;
+    recording?: Track;
     source: string;
     samples_from: Track[];
     sampled_by: Track[];
+}
+
+export interface CrateEntry {
+    track: Track;
+    relationships: SampleRelationships;
+    savedAt: string;
 }

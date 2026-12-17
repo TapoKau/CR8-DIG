@@ -21,6 +21,14 @@ export default function useAudioPlayer() {
         setError("");
     }
 
+    function clearTrack() {
+        audioRef.current?.pause();
+        setAudioUrl("");
+        setTitle("No record selected");
+        setIsPlaying(false);
+        setError("");
+    }
+
     async function togglePlayback() {
 
         const audio = audioRef.current;
@@ -63,6 +71,7 @@ export default function useAudioPlayer() {
         isPlaying,
         setIsPlaying,
         loadTrack,
+        clearTrack,
         togglePlayback,
         error,
         setError
