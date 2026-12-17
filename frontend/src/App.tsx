@@ -13,6 +13,9 @@ import Lineage from "./components/Lineage";
 import Roots from "./components/Roots";
 import Crate from "./components/Crate";
 import useCrate from "./hooks/useCrate";
+import useRecognition from "./hooks/useRecognition";
+import RecognitionPanel from "./components/RecognitionPanel";
+import type { AcousticMatch } from "./types/recognition";
 
 import "./styles/global.css";
 import "./styles/turntable.css";
@@ -46,31 +49,46 @@ export default function App() {
 
     // Audio hooks
     const player = useAudioPlayer();
-    const microphone = useMicrophone();
+    const recognition = useRecognition();
+    const [clip, setClip] = useState<Blob | null>(null);
+    const matched = recognition.result?.status === "match" ? recognition.result.matches[0] : undefined;
+
+    function loadClip(file: File) {
+        recognition.reset();
+        setClip(file);
+        player.loadTrack(file);
+        setView("Dig");
+        discoveryRef.current?.scrollTo({ top: 0 });
+    }
+
+    const microphone = useMicrophone(blob => loadClip(new File(
+        [blob], "Recorded audio", { type: blob.type }
+    )));
+
+    function exploreMatch(match: AcousticMatch) {
+        if (!match.musicbrainz_id) return;
+        void music.selectTrack({
+            id: match.musicbrainz_id, title: match.title, artist: match.artist,
+            duration: null, release_date: null, search_score: null
+        });
+        setView("Lineage");
+    }
+
+    function ejectClip() {
+        recognition.reset();
+        setClip(null);
+        player.clearTrack();
+    }
 
     // Handle microphone recording
     async function handleListen() {
         if (microphone.isRecording) {
             microphone.stopRecording();
         } else {
-            player.audioRef.current?.pause();
+            ejectClip();
+            setView("Dig");
             await microphone.startRecording();
         }
-    }
-
-    // Load captured audio into the player
-    function handleRecordedAudio() {
-        if (!microphone.recording) return;
-
-        const file = new File(
-            [microphone.recording],
-            "Recorded audio",
-            {
-                type: microphone.recording.type
-            }
-        );
-
-        player.loadTrack(file);
     }
 
     return (
@@ -99,6 +117,8 @@ export default function App() {
 
                 <div className="discovery-scroll" ref={discoveryRef}>
                     {crate.error && <p className="error-message" role="alert">{crate.error}</p>}
+                    {view === "Dig" && clip && <RecognitionPanel recognition={recognition}
+                        clip={clip} onExplore={exploreMatch} musicLoading={music.loading} />}
                     {view === "Dig" && <MusicSearch music={music} onLineage={() => setView("Lineage")}
                         saved={saved} onSave={saveSelected} />}
                     {view === "Lineage" && <Lineage music={music} onDig={() => setView("Dig")}
@@ -123,14 +143,14 @@ export default function App() {
                                 ? "primary recording"
                                 : "primary"
                         }
-                        disabled={microphone.isStarting}
+                        disabled={microphone.isStarting || recognition.pending}
                         onClick={handleListen}
                     >
                         {microphone.isStarting
                             ? "Connecting..."
                             : microphone.isRecording
                                 ? "Stop"
-                                : "Record audio"}
+                                : "Record 12s"}
                     </button>
 
                     {/* Upload button */}
@@ -139,7 +159,7 @@ export default function App() {
                         className="secondary"
                         disabled={
                             microphone.isRecording ||
-                            microphone.isStarting
+                            microphone.isStarting || recognition.pending
                         }
                         onClick={() =>
                             fileInputRef.current?.click()
@@ -162,7 +182,7 @@ export default function App() {
                             event.target.files?.[0];
 
                         if (file) {
-                            player.loadTrack(file);
+                            loadClip(file);
                         }
 
                         event.target.value = "";
@@ -178,19 +198,6 @@ export default function App() {
                     >
                         Recording audio…
                     </p>
-                )}
-
-                {/* Captured recording */}
-
-                {microphone.recording &&
-                    !microphone.isRecording &&
-                    !microphone.isStarting && (
-                    <button
-                        className="secondary recording-preview"
-                        onClick={handleRecordedAudio}
-                    >
-                        Play recording
-                    </button>
                 )}
 
                 {/* Microphone errors */}
@@ -227,8 +234,8 @@ export default function App() {
                 {/* Vinyl record */}
 
                 <VinylRecord
-                    title={player.audioUrl ? player.title : music.selectedTrack?.title || "cr8 dig."}
-                    artist={player.audioUrl ? "" : music.selectedTrack?.artist || ""}
+                    title={player.audioUrl ? matched?.title || player.title : music.selectedTrack?.title || "cr8 dig."}
+                    artist={player.audioUrl ? matched?.artist || "" : music.selectedTrack?.artist || ""}
                     artworkUrl={player.audioUrl ? undefined : music.selectedTrack?.artwork_url || undefined}
                     isPlaying={player.isPlaying}
                 />
@@ -240,7 +247,7 @@ export default function App() {
                 />
 
                 {player.audioUrl && (
-                    <button className="eject-button" type="button" onClick={player.clearTrack}>
+                    <button className="eject-button" type="button" disabled={recognition.pending} onClick={ejectClip}>
                         Eject
                     </button>
                 )}
