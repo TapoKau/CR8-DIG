@@ -109,6 +109,46 @@ terminal before running the demo/indexing command and the backend.
 There is no public reference-upload endpoint; only the developer's CLI can add
 references. The local API is not hardened for public internet deployment.
 
+## Transformed-sample benchmark
+
+We need to measure the existing recogniser before training a machine learning
+model or tuning a more robust algorithm. Generate and evaluate the controlled,
+source-disjoint dataset:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.sample_dataset
+.\.venv\Scripts\python.exe -m src.evaluate_samples
+```
+
+The experiment creates eight original synthetic reference recordings, 208
+labelled known excerpts (13 variants, two excerpts per source) and 28 unknown
+controls. Development and evaluation contain different source recordings;
+each split has a separate temporary index. The benchmark does not modify your
+app's reference database. Audio, the manifest, CSV and JSON results live inside
+`.cr8dig/sample-eval/` (ignored by Git).
+
+- `manifest.json`: source IDs, expected labels, split, transform settings,
+  RNG seed, duration and audio checksums.
+- `baseline/results.csv`: per-query predictions, errors and fingerprint evidence.
+- `baseline/summary.json`: overall and per-transform metrics.
+- `baseline/report.md`: readable evaluation.
+- [Recorded baseline snapshot](reports/baseline_sample_evaluation.md):
+  observed results from the reference experiment, with dependency versions.
+
+Use only the development split for tuning:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.evaluate_samples --split development
+```
+
+For production model validation, reserve another fresh, source-disjoint test
+set before choosing a model. The recorded baseline uses synthetic audio only;
+it does not establish recognition accuracy for actual sampled music.
+Librosa provides the independent
+[pitch-shift](https://librosa.org/doc/1.1.0/api/generated/librosa.effects.pitch_shift.html)
+and [time-stretch](https://librosa.org/doc/1.1.0/api/generated/librosa.effects.time_stretch.html)
+effects. The original acoustic matcher and the React interface are unchanged.
+
 ## Data and limitations
 
 Recording metadata and documented samples come from MusicBrainz; artwork comes
