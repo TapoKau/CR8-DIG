@@ -1,0 +1,8 @@
+# Direct dependencies verified in the Python 3.12 integration environment.
+# Change versions deliberately and repeat tests/scan dependencies before release.
+fastapi==0.141.1
+uvicorn==0.52.1
+requests==2.34.2
+numpy==2.3.5
+scipy==1.17.0
+psycopg[binary]==3.3.10
