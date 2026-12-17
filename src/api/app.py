@@ -1,7 +1,10 @@
 import requests
+import sqlite3
+from threading import BoundedSemaphore
 
 from uuid import UUID
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.services.musicbrainz_service import (
@@ -9,6 +12,14 @@ from src.services.musicbrainz_service import (
     format_recording,
     get_sample_relationships
 )
+
+from src.acoustic_features import (
+    read_pcm_wav, fingerprint_audio, MAX_QUERY_BYTES
+)
+from src.acoustic_index import index_path, count_recordings, recognise, IndexVersionError
+
+# Limit expensive recognition work to one request at a time in this local prototype.
+RECOGNITION_SLOT = BoundedSemaphore(1)
 
 app = FastAPI(
     title="CR8 DIG API",
@@ -23,7 +34,7 @@ app.add_middleware(
         "http://127.0.0.1:5173"
     ],
     allow_credentials=False,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"]
 )
 
@@ -119,3 +130,45 @@ def discover_samples(recording_id: UUID):
             status_code=503,
             detail="Unable to retrieve sample relationships."
         )
+
+@app.get("/recognition/library")
+def recognition_library():
+    try:
+        return {"indexed_recordings": count_recordings(index_path())}
+    except (sqlite3.Error, ValueError, OSError):
+        raise HTTPException(503, "The reference index is unavailable.")
+
+
+def _recognise_clip(data):
+    audio, rate = read_pcm_wav(data)
+    return recognise(index_path(), fingerprint_audio(audio, rate))
+
+
+@app.post("/recognition")
+async def recognise_audio(request: Request):
+    """Identify a bounded PCM WAV clip against the developer's local index."""
+    if request.headers.get("content-type", "").split(";")[0].lower() != "audio/wav":
+        raise HTTPException(415, "Send a 16-bit PCM WAV using audio/wav.")
+    if not RECOGNITION_SLOT.acquire(blocking=False):
+        raise HTTPException(429, "Recognition is busy. Try again shortly.")
+    try:
+        try:
+            length = int(request.headers.get("content-length", "0"))
+        except ValueError:
+            raise HTTPException(400, "Invalid content length.")
+        if length < 0 or length > MAX_QUERY_BYTES:
+            raise HTTPException(413, "Audio exceeds the 4 MB limit.")
+        data = bytearray()
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > MAX_QUERY_BYTES:
+                raise HTTPException(413, "Audio exceeds the 4 MB limit.")
+            data.extend(chunk)
+        try:
+            # CPU-intensive work must not block MusicBrainz or health requests.
+            return await run_in_threadpool(_recognise_clip, bytes(data))
+        except (IndexVersionError, sqlite3.Error, OSError):
+            raise HTTPException(503, "The reference index is unavailable.")
+        except ValueError as error:
+            raise HTTPException(422, str(error))
+    finally:
+        RECOGNITION_SLOT.release()
