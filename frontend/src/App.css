@@ -88,3 +88,11 @@
 }
 @media (prefers-reduced-motion: reduce) { .recording { animation: none; } }
 .eject-button { position: absolute; z-index: 3; bottom: max(12px, env(safe-area-inset-bottom)); left: 14px; min-height: 40px; padding: 8px 12px; background: var(--cream); color: var(--espresso); border: 1px solid var(--espresso); border-radius: 24px; font-size: 12px; font-weight: 600; }
+.play-button { display: grid; place-items: center; }
+.play-icon { width: 0; height: 0; margin-left: 3px; border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 14px solid var(--espresso); }
+.pause-icon { width: 15px; height: 18px; border-left: 5px solid var(--espresso); border-right: 5px solid var(--espresso); }
+.graph-group { padding: 6px; gap: 4px; }
+.graph-group .track-result { padding: 5px; gap: 8px; }
+.graph-group .track-artwork { width: 34px; height: 34px; flex-basis: 34px; }
+.lineage-graph, .roots-graph { gap: 4px; }
+.graph-connector { height: 16px; font-size: 17px; }

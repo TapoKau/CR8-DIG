@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import VinylRecord from "./components/VinylRecord";
 import Tonearm from "./components/Tonearm";
@@ -38,6 +38,11 @@ export default function App() {
 
     // References
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const discoveryRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        discoveryRef.current?.scrollTo({ top: 0 });
+    }, [view, music.selectedTrack?.id]);
 
     // Audio hooks
     const player = useAudioPlayer();
@@ -92,7 +97,7 @@ export default function App() {
                         onClick={() => setView(tab)}>{tab}</button>)}
                 </nav>
 
-                <div className="discovery-scroll">
+                <div className="discovery-scroll" ref={discoveryRef}>
                     {crate.error && <p className="error-message" role="alert">{crate.error}</p>}
                     {view === "Dig" && <MusicSearch music={music} onLineage={() => setView("Lineage")}
                         saved={saved} onSave={saveSelected} />}
@@ -256,7 +261,7 @@ export default function App() {
                     }
                     onClick={player.togglePlayback}
                 >
-                    {player.isPlaying ? "Ⅱ" : "▶"}
+                    <span className={player.isPlaying ? "pause-icon" : "play-icon"} aria-hidden="true" />
                 </button>
 
                 {/* Browser audio engine */}
