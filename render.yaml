@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: cr8-dig-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-cloud.txt
+    startCommand: uvicorn src.api.app:app --host 0.0.0.0 --port $PORT --no-access-log
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: CR8_DIG_MODE
+        value: cloud
+      - key: CR8_DIG_DATABASE_URL
+        sync: false
+      - key: CR8_DIG_ALLOWED_ORIGINS
+        sync: false
+      - key: CR8_DIG_RECOGNITION_PER_MINUTE
+        value: "12"
+      - key: CR8_DIG_METADATA_PER_MINUTE
+        value: "45"
+      - key: MUSICBRAINZ_CONTACT
+        value: https://github.com/TapoKau/CR8-DIG

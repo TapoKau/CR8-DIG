@@ -1,7 +1,14 @@
 import requests
+import asyncio
+import logging
+from contextlib import contextmanager
+from time import perf_counter
+from uuid import uuid4
+from threading import BoundedSemaphore
 
 from uuid import UUID
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.services.musicbrainz_service import (
@@ -9,6 +16,33 @@ from src.services.musicbrainz_service import (
     format_recording,
     get_sample_relationships
 )
+
+from src.acoustic_features import (
+    read_pcm_wav, fingerprint_audio, MAX_QUERY_BYTES
+)
+from src.deployment import settings_from_env
+from src import reference_store
+
+SETTINGS = settings_from_env()
+
+# Limit expensive recognition work to one request at a time in this local prototype.
+RECOGNITION_SLOT = BoundedSemaphore(1)
+# MusicBrainz serializes requests while calling the network. Bound the waiting
+# handlers so an upstream outage cannot consume the entire AnyIO thread pool.
+METADATA_SLOTS = BoundedSemaphore(2)
+DIAGNOSTIC_SLOTS = BoundedSemaphore(2)
+LOGGER = logging.getLogger("uvicorn.error")
+
+
+@contextmanager
+def limited_slot(semaphore):
+    if not semaphore.acquire(blocking=False):
+        raise HTTPException(429, "Service is busy. Try again shortly.",
+                            headers={"Retry-After": "5"})
+    try:
+        yield
+    finally:
+        semaphore.release()
 
 app = FastAPI(
     title="CR8 DIG API",
@@ -18,14 +52,30 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173"
-    ],
+    allow_origins=list(SETTINGS.origins),
     allow_credentials=False,
-    allow_methods=["GET"],
-    allow_headers=["*"]
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+    expose_headers=["Retry-After", "X-Request-ID"]
 )
+
+@app.middleware("http")
+async def privacy_safe_request_log(request: Request, call_next):
+    # Generate our own correlation ID; never trust or log an attacker-supplied ID.
+    request_id = uuid4().hex
+    start = perf_counter()
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    # Use the route template, not the URL or query string. No audio, titles,
+    # database credentials, IP addresses or user-supplied values are recorded.
+    route = request.scope.get("route")
+    LOGGER.info("request_id=%s method=%s route=%s status=%s duration_ms=%.1f",
+                request_id, request.method, getattr(route, "path", "unmatched"),
+                response.status_code, (perf_counter() - start) * 1000)
+    return response
+
 
 @app.get("/")
 def root():
@@ -43,6 +93,22 @@ def health():
         "status": "healthy"
     }
 
+def enforce_budget(scope, limit):
+    try:
+        allowed = reference_store.budget(SETTINGS, scope, limit)
+    except reference_store.StoreUnavailable:
+        raise HTTPException(503, "The reference index is unavailable.") from None
+    if not allowed:
+        raise HTTPException(429, "Request limit reached. Try again in a minute.",
+                            headers={"Retry-After": "60"})
+
+
+@app.get("/ready")
+def ready():
+    return {"status": "ready", "mode": "cloud" if SETTINGS.cloud else "local",
+            **recognition_library()}
+
+
 @app.get("/search")
 def search_music(
     q: str = Query(min_length=1, max_length=200),
@@ -55,67 +121,89 @@ def search_music(
             detail="Search query cannot be empty."
         )
 
-    try:
+    with limited_slot(METADATA_SLOTS):
+        enforce_budget("metadata", SETTINGS.metadata_limit)
+        try:
+            recordings = search_recordings(q.strip(), limit)
+        except requests.RequestException:
+            raise HTTPException(503, "Music service temporarily unavailable.") from None
 
-        recordings = search_recordings(
-            q.strip(),
-            limit
-        )
-
-        tracks = [
-            format_recording(recording)
-            for recording in recordings
-        ]
-
-        return {
-            "query": q,
-            "count": len(tracks),
-            "results": tracks
-        }
-
-    except requests.RequestException:
-
-        raise HTTPException(
-            status_code=503,
-            detail="Music service temporarily unavailable."
-        )
+    return {
+        "query": q,
+        "count": len(recordings),
+        "results": [format_recording(recording) for recording in recordings],
+    }
 
 @app.get("/recordings/{recording_id}/samples")
 def discover_samples(recording_id: UUID):
 
+    with limited_slot(METADATA_SLOTS):
+        enforce_budget("metadata", SETTINGS.metadata_limit)
+        try:
+            relationships = get_sample_relationships(str(recording_id))
+        except requests.HTTPError as error:
+            if error.response is not None and error.response.status_code == 404:
+                raise HTTPException(404, "Recording not found.") from None
+            raise HTTPException(503, "Music service temporarily unavailable.") from None
+        except requests.RequestException:
+            raise HTTPException(503, "Unable to retrieve sample relationships.") from None
+
+    return {
+        "recording_id": str(recording_id),
+        "source": "MusicBrainz",
+        "recording": relationships["recording"],
+        "samples_from": relationships["samples_from"],
+        "sampled_by": relationships["sampled_by"],
+    }
+
+
+@app.get("/recognition/library")
+def recognition_library():
+    with limited_slot(DIAGNOSTIC_SLOTS):
+        enforce_budget("diagnostics", 120)
+        try:
+            return {"indexed_recordings": reference_store.count(SETTINGS)}
+        except reference_store.StoreUnavailable:
+            raise HTTPException(503, "The reference index is unavailable.") from None
+
+
+def _recognise_clip(data):
+    audio, rate = read_pcm_wav(data)
+    return reference_store.match(SETTINGS, fingerprint_audio(audio, rate))
+
+
+@app.post("/recognition")
+async def recognise_audio(request: Request):
+    """Identify a bounded PCM WAV clip against the configured reference index."""
+    if request.headers.get("content-type", "").split(";")[0].lower() != "audio/wav":
+        raise HTTPException(415, "Send a 16-bit PCM WAV using audio/wav.")
+    if not RECOGNITION_SLOT.acquire(blocking=False):
+        raise HTTPException(429, "Recognition is busy. Try again shortly.",
+                            headers={"Retry-After": "5"})
     try:
-
-        relationships = get_sample_relationships(
-            str(recording_id)
-        )
-
-        return {
-            "recording_id": str(recording_id),
-            "source": "MusicBrainz",
-            "recording": relationships["recording"],
-            "samples_from": relationships["samples_from"],
-            "sampled_by": relationships["sampled_by"]
-        }
-
-    except requests.HTTPError as error:
-
-        if (
-            error.response is not None
-            and error.response.status_code == 404
-        ):
-            raise HTTPException(
-                status_code=404,
-                detail="Recording not found."
-            )
-
-        raise HTTPException(
-            status_code=503,
-            detail="Music service temporarily unavailable."
-        )
-
-    except requests.RequestException:
-
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to retrieve sample relationships."
-        )
+        try:
+            length = int(request.headers.get("content-length", "0"))
+        except ValueError:
+            raise HTTPException(400, "Invalid content length.")
+        if length < 0 or length > MAX_QUERY_BYTES:
+            raise HTTPException(413, "Audio exceeds the 4 MB limit.")
+        await run_in_threadpool(enforce_budget, "recognition", SETTINGS.recognition_limit)
+        data = bytearray()
+        try:
+            async with asyncio.timeout(15):
+                async for chunk in request.stream():
+                    if len(data) + len(chunk) > MAX_QUERY_BYTES:
+                        raise HTTPException(413, "Audio exceeds the 4 MB limit.")
+                    data.extend(chunk)
+        except TimeoutError:
+            raise HTTPException(408, "Audio upload timed out.") from None
+        try:
+            # CPU-intensive work must not block MusicBrainz or health requests.
+            return await run_in_threadpool(_recognise_clip, bytes(data))
+        except reference_store.StoreUnavailable:
+            raise HTTPException(503, "The reference index is unavailable.")
+        except ValueError as error:
+            # read_pcm_wav only emits predefined input-validation messages.
+            raise HTTPException(422, str(error)) from None
+    finally:
+        RECOGNITION_SLOT.release()
