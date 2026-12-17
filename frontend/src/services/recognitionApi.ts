@@ -1,5 +1,5 @@
 import type { RecognitionResult } from "../types/recognition";
-import { API_URL } from "./musicApi";
+import { apiEndpoint } from "./musicApi";
 
 const MAX_SECONDS = 15;
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
@@ -52,17 +52,18 @@ export async function encodeQueryWav(blob: Blob): Promise<ArrayBuffer> {
 }
 
 export async function identifyClip(blob: Blob): Promise<RecognitionResult> {
+    const endpoint = apiEndpoint("/recognition");
     const wav = await encodeQueryWav(blob);
     let response: Response;
     try {
-        response = await fetch(API_URL + "/recognition", {
+        response = await fetch(endpoint, {
             method: "POST",
             headers: { "Content-Type": "audio/wav" },
             body: wav,
             signal: AbortSignal.timeout(30000),
         });
     } catch {
-        throw new Error("Could not reach the recognition API. Check that Python is running.");
+        throw new Error("Could not reach the recognition API. Check that the backend is online.");
     }
     if (!response.ok) {
         const body = await response.json().catch(() => null);

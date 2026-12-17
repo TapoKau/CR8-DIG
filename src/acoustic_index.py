@@ -83,9 +83,9 @@ def count_recordings(path):
         return db.execute("SELECT count(*) FROM recordings").fetchone()[0]
 
 
-def recognise(path, query_fingerprints):
+def score_fingerprints(query_fingerprints, total, fetch_rows, get_recording):
+    """Shared offset-voting algorithm, independent of the database backend."""
     query = set(query_fingerprints)
-    total = count_recordings(path)
     result = {"status": "empty_index" if not total else "no_match",
               "indexed_recordings": total, "query_fingerprints": len(query), "matches": []}
     if not total or not query:
@@ -94,60 +94,67 @@ def recognise(path, query_fingerprints):
     for fingerprint, frame in query:
         query_times[fingerprint].append(frame)
 
-    # Retrieve only matching hashes; skip very common repetitive landmarks.
-    # Track unique query evidence rather than counting repeated index hits.
     evidence = defaultdict(set)
     events = 0
-    hashes = list(query_times)
-    with closing(connect(path)) as db:
-        for start in range(0, len(hashes), 300):
-            chunk = hashes[start:start + 300]
-            placeholders = ",".join("?" for _ in chunk)
-            rows = db.execute(
-                f"SELECT hash, recording_id, frame FROM fingerprints WHERE hash IN ({placeholders}) "
-                f"AND hash IN (SELECT hash FROM fingerprints WHERE hash IN ({placeholders}) "
-                "GROUP BY hash HAVING COUNT(*) <= ?)",
-                (*chunk, *chunk, MAX_OCCURRENCES),
-            )
-            for row in rows:
-                for frame in query_times[row["hash"]]:
-                    offset = row["frame"] - frame
-                    evidence[(row["recording_id"], offset)].add((row["hash"], frame))
-                    events += 1
-                    if events > MAX_MATCH_EVENTS:
-                        result["status"] = "too_many_matches"
-                        return result
+    hashes = sorted(query_times)
+    for start in range(0, len(hashes), 300):
+        for row in fetch_rows(hashes[start:start + 300]):
+            for frame in query_times[row["hash"]]:
+                offset = row["frame"] - frame
+                evidence[(row["recording_id"], offset)].add((row["hash"], frame))
+                events += 1
+                if events > MAX_MATCH_EVENTS:
+                    result["status"] = "too_many_matches"
+                    return result
 
-        # Allow one frame of timing jitter, but don't count any query landmark twice.
-        # Choose a single best alignment for each reference recording.
-        best = {}
-        for (recording_id, offset), points in evidence.items():
-            nearby = points | evidence.get((recording_id, offset - 1), set()) | evidence.get(
-                (recording_id, offset + 1), set())
-            count = len(nearby)
-            distinct = len({fingerprint for fingerprint, _ in nearby})
-            coverage = count / len(query)
-            if count < MIN_VOTES or distinct < MIN_DISTINCT_HASHES or coverage < MIN_QUERY_COVERAGE:
-                continue
-            rank = (count, distinct, len(points), -abs(offset), -offset)
-            if recording_id not in best or rank > best[recording_id][0]:
-                best[recording_id] = (rank, offset, coverage)
+    # Allow one frame of timing jitter; never double count a query landmark.
+    best = {}
+    for (recording_id, offset), points in evidence.items():
+        nearby = points | evidence.get((recording_id, offset - 1), set()) | evidence.get(
+            (recording_id, offset + 1), set())
+        count = len(nearby)
+        distinct = len({fingerprint for fingerprint, _ in nearby})
+        coverage = count / len(query)
+        if count < MIN_VOTES or distinct < MIN_DISTINCT_HASHES or coverage < MIN_QUERY_COVERAGE:
+            continue
+        rank = (count, distinct, len(points), -abs(offset), -offset)
+        if recording_id not in best or rank > best[recording_id][0]:
+            best[recording_id] = (rank, offset, coverage)
 
-        for recording_id, (rank, offset, coverage) in sorted(
-            best.items(), key=lambda item: (-item[1][0][0], -item[1][0][1], item[0])
-        )[:5]:
-            recording = dict(db.execute("SELECT * FROM recordings WHERE id = ?", (recording_id,)).fetchone())
-            result["matches"].append({
-                **recording,
-                "matching_fingerprints": rank[0],
-                "distinct_hashes": rank[1],
-                "query_coverage": round(coverage, 3),
-                "offset_seconds": round(offset * HOP_LENGTH / SAMPLE_RATE, 2),
-            })
-
+    for recording_id, (rank, offset, coverage) in sorted(
+        best.items(), key=lambda item: (-item[1][0][0], -item[1][0][1], item[0])
+    )[:5]:
+        recording = get_recording(recording_id)
+        if recording is None:
+            continue
+        result["matches"].append({
+            **dict(recording),
+            "matching_fingerprints": rank[0],
+            "distinct_hashes": rank[1],
+            "query_coverage": round(coverage, 3),
+            "offset_seconds": round(offset * HOP_LENGTH / SAMPLE_RATE, 2),
+        })
     matches = result["matches"]
     if matches:
         ambiguous = (len(matches) > 1 and matches[1]["matching_fingerprints"] >=
                      AMBIGUITY_RATIO * matches[0]["matching_fingerprints"])
         result["status"] = "ambiguous" if ambiguous else "match"
     return result
+
+
+def recognise(path, query_fingerprints):
+    total = count_recordings(path)
+    if not total:
+        return score_fingerprints(query_fingerprints, 0, None, None)
+    with closing(connect(path)) as db:
+        def fetch_rows(chunk):
+            placeholders = ",".join("?" for _ in chunk)
+            return db.execute(
+                f"SELECT hash, recording_id, frame FROM fingerprints WHERE hash IN ({placeholders}) "
+                f"AND hash IN (SELECT hash FROM fingerprints WHERE hash IN ({placeholders}) "
+                "GROUP BY hash HAVING COUNT(*) <= ?)",
+                (*chunk, *chunk, MAX_OCCURRENCES),
+            )
+        def get_recording(recording_id):
+            return db.execute("SELECT * FROM recordings WHERE id = ?", (recording_id,)).fetchone()
+        return score_fingerprints(query_fingerprints, total, fetch_rows, get_recording)
