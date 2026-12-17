@@ -170,3 +170,7 @@ remain future milestones.
 
 Python, NumPy, SciPy, Librosa, Matplotlib, SQLite, FastAPI, Pytest, React,
 TypeScript, Vite, MusicBrainz and the Cover Art Archive.
+
+## Cloud deployment
+
+See [Deployment guide](docs/CLOUD_DEPLOYMENT.md) for Vercel + Render + Supabase, optional PostgreSQL storage, private seeding and validation. Local SQLite remains the default.

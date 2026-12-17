@@ -3,20 +3,36 @@ import type {
     SampleRelationships
 } from "../types/music";
 
-export const API_URL =
-    import.meta.env.VITE_API_URL ||
-    "http://localhost:8000";
+export function apiEndpoint(endpoint: string): string {
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+    const configured = import.meta.env.VITE_API_URL?.trim();
+    if (!configured && !local) {
+        throw new Error("Cloud API is not connected yet.");
+    }
+    const url = new URL(configured || "http://localhost:8000");
+    if (!local && (url.protocol !== "https:" ||
+        ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) {
+        throw new Error("Cloud API requires a public HTTPS URL.");
+    }
+    if (url.username || url.password || url.search || url.hash || url.pathname !== "/") {
+        throw new Error("Configure VITE_API_URL as the API origin only.");
+    }
+    return url.origin + endpoint;
+}
 
 async function request<T>(
     endpoint: string
 ): Promise<T> {
 
     const response = await fetch(
-        `${API_URL}${endpoint}`
+        apiEndpoint(endpoint)
     );
 
     if (!response.ok) {
 
+        if (response.status === 429) {
+            throw new Error("Request limit reached. Try again in a minute.");
+        }
         if (response.status === 503) {
             throw new Error(
                 "Music service temporarily unavailable."
