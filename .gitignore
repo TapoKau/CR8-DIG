@@ -1,0 +1,28 @@
+# Virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Environment variables
+.env
+
+# Audio recordings
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.ogg
+
+# User uploads
+audio/uploads/
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Generated outputs
+outputs/

@@ -1,0 +1,30 @@
+:root {
+    --cream: #F0E4CE;
+    --caramel: #D6AD79;
+    --cherry: #9B392D;
+    --espresso: #50392E;
+    --vinyl: #181715;
+
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-weight: 400;
+    color: var(--espresso);
+    background: var(--cream);
+
+    -webkit-font-smoothing: antialiased;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+}
+
+button, input {
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}

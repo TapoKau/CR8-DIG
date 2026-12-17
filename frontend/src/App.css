@@ -1,0 +1,136 @@
+/* Microphone recording */
+
+.recording {
+    background: var(--cherry);
+    color: var(--cream);
+    animation: recording-pulse 1.5s infinite;
+}
+
+.recording-status {
+    margin: 0;
+    color: var(--cherry);
+    font-size: 13px;
+    text-align: center;
+}
+
+.recording-preview {
+    min-height: 44px;
+    padding: 12px 18px;
+    border: 1px solid var(--espresso);
+    border-radius: 30px;
+    cursor: pointer;
+}
+
+/* Error messages */
+
+.error-message {
+    margin: 0;
+    padding: 10px;
+    color: var(--cherry);
+    font-size: 13px;
+    text-align: center;
+}
+
+/* Recording animation */
+
+@keyframes recording-pulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 #9B392D40;
+    }
+
+    50% {
+        box-shadow: 0 0 0 10px #9B392D00;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .recording {
+        animation: none;
+    }
+}
+
+.music-search {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.music-search-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.music-search-form input {
+    min-width: 0;
+    flex: 1;
+}
+
+.search-submit {
+    background: var(--espresso);
+    color: var(--cream);
+    border: none;
+    border-radius: 30px;
+    min-height: 44px;
+    padding: 12px 16px;
+}
+
+.search-results {
+    display: flex;
+    flex-direction: column;
+}
+
+.track-result {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    gap: 5px;
+    padding: 14px 4px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid #BDA88A;
+    color: var(--espresso);
+}
+
+.track-result:hover {
+    background: #D6AD7930;
+}
+
+.track-result strong,
+.sample-track strong {
+    font-weight: 500;
+    font-size: 14px;
+}
+
+.track-result span,
+.sample-track span {
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+.sample-results h3 {
+    color: var(--cherry);
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-top: 20px;
+}
+
+.sample-track {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 12px 0;
+    border-bottom: 1px solid #BDA88A;
+}
+
+.sample-results p,
+.sample-results small {
+    font-size: 12px;
+}
+
+.sample-results small {
+    display: block;
+    margin-top: 14px;
+}
