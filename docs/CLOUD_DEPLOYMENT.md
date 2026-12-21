@@ -12,6 +12,22 @@ directory `frontend`, build command `npm run build`, output `dist`. Import at
 https://vercel.com/new and record the exact HTTPS origin. Without a configured
 API origin, discovery actions intentionally report that the API is not connected.
 
+If importing the existing Git repository with its root directory unset or `.`
+(the repository root), the root-level `vercel.json` explicitly selects Vite,
+installs and builds inside `frontend`, and publishes only `frontend/dist`.
+This is a fallback for monorepo framework detection; the frontend-only
+configuration remains supported. Never follow a FastAPI entrypoint suggestion
+on this frontend deployment. The Python API belongs on Render.
+
+If you initially used Vercel Drop, its older upload does not update when GitHub
+changes. Connect the existing repository under the project's Git settings, or
+use a fresh clone and the Vercel CLI from the repository root. Keep the root
+setting blank or `.` for this fallback; use the frontend root setting only
+with the nested configuration. Confirm the latest commit is used before retrying.
+Avoid uploading the entire local working directory with virtual environments,
+private audio, model catalogues, database files or secrets. A Git import from
+`main` uses the tracked source files rather than local private files.
+
 The existing OneDrive tree is not required to run a fresh clone. From the
 repo root on a Windows machine, execute the local bootstrap:
 
