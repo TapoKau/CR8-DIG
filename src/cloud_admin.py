@@ -29,6 +29,14 @@ def migrate_local(url, source):
                                            row["musicbrainz_id"])
 
 
+def seed_demo(url):
+    """Index only the two original, procedurally generated demo recordings."""
+    for seed, id_, title in [(18, "cr8-demo-amber", "Amber Sequence"),
+                              (89, "cr8-demo-ruby", "Ruby Sequence")]:
+        cloud_index.register_recording(url, id_, title, "CR8 DIG Synth Lab",
+                                       fingerprint_audio(make_demo(seed), SAMPLE_RATE))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("init", "seed-demo", "migrate-local"))
@@ -43,10 +51,7 @@ def main():
         if args.command == "init":
             cloud_index.initialise(url)
         elif args.command == "seed-demo":
-            for seed, id_, title in [(18, "cr8-demo-amber", "Amber Sequence"),
-                                      (89, "cr8-demo-ruby", "Ruby Sequence")]:
-                cloud_index.register_recording(url, id_, title, "CR8 DIG Synth Lab",
-                                               fingerprint_audio(make_demo(seed), SAMPLE_RATE))
+            seed_demo(url)
         else:
             migrate_local(url, args.source)
         print(f"Cloud index: {cloud_index.count_recordings(url, admin=True)} recordings.")

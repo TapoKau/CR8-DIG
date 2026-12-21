@@ -124,6 +124,7 @@ def test_postgres_round_trip(tmp_path, monkeypatch):
     from src.acoustic_features import SAMPLE_RATE, fingerprint_audio
     from src.demo_index import make_demo
     from src.cloud_admin import migrate_local
+    from src.provision_cloud import create_runtime_role
     url = os.environ["CR8_DIG_TEST_POSTGRES_URL"]
     target = urlsplit(url)
     if target.hostname not in ("localhost", "127.0.0.1", "::1") or not (
@@ -136,11 +137,11 @@ def test_postgres_round_trip(tmp_path, monkeypatch):
     # A real restricted login, not a mocked cursor or an owner connection.
     role = "cr8_test_" + uuid.uuid4().hex
     password = uuid.uuid4().hex + uuid.uuid4().hex
-    with psycopg.connect(url, autocommit=True) as db:
-        db.execute(sql.SQL("CREATE ROLE {} LOGIN IN ROLE cr8dig_api PASSWORD {}").format(
-            sql.Identifier(role), sql.Literal(password)))
+    assert create_runtime_role(url, role, password)
     runtime = make_conninfo(url, user=role, password=password)
     try:
+        # Existing role is never silently re-keyed; original password still works.
+        assert not create_runtime_role(url, role, "A" * 32)
         path = tmp_path / "test.sqlite3"
         audio = make_demo(18)
         fingerprints = fingerprint_audio(audio, SAMPLE_RATE)
