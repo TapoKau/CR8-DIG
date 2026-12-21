@@ -63,6 +63,30 @@ in Render, or use either URI in Vercel/VITE_ variables.
 
 ## 3. Initialize and seed privately
 
+### Recommended: interactive setup from a private terminal
+
+Use Python 3.12 and install `requirements-cloud.txt`. From the project root run:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.provision_cloud
+```
+
+Follow the prompts for Session pooler Host, project reference (the suffix of
+`postgres.PROJECT_REF`), local server root certificate path, and database
+passwords. Use a password manager to generate and save a separate random
+runtime password (at least 24 URL-safe characters: letters, numbers, hyphens,
+underscores). Password inputs are masked. The command validates the provider
+hostname, applies both versioned migrations, creates the restricted LOGIN
+role with a SCRAM verifier, verifies the runtime role against the actual
+pooler and seeds the two original demo recordings. An existing runtime
+password is never silently reset; rerun with the same password if needed.
+The output contains only a runtime URI **template**, not your credential.
+Replace RUNTIME_PASSWORD privately in Render's secret environment; use the
+same provider certificate in Render as a secret file named supabase-ca.crt.
+Do not capture or share screenshots of any secret settings.
+
+### Alternative: manual private administration
+
 From a Python 3.12 environment, install `requirements-cloud.txt`. Set
 `CR8_DIG_ADMIN_DATABASE_URL` privately, with verified TLS and the local
 certificate path, then:
