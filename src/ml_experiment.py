@@ -2,7 +2,7 @@
 
 Prior development sources train the model, prior evaluation sources calibrate
 rejection, and previously unused source seeds supply the final synthetic test.
-This deliberately does NOT replace the live matcher or load executable pickles.
+This does not replace the exact matcher or load executable pickles.
 """
 import argparse
 import json
@@ -19,6 +19,7 @@ from src.acoustic_features import read_pcm_wav, MAX_REFERENCE_SECONDS
 from src.evaluate_samples import validate_manifest, checked_path, evaluate, summarise
 from src.ml_features import chroma, pair_features, FEATURE_NAMES, FFT, HOP, TIME_POOL, TEMPO_FACTORS
 from src.sample_dataset import DEFAULT_DATASET, build_dataset, digest
+from src.ml_runtime import MODEL_ID
 
 HOLDOUT = DEFAULT_DATASET.parent / "ml-holdout-v1"
 # Reserved before training or threshold fitting. Source-disjoint from prior data.
@@ -125,6 +126,14 @@ def calibrate(rows):
     return best[1], best[2]
 
 
+def export_model(report):
+    """Export the numeric, versioned inference contract, not a Python object."""
+    keys = ("feature_names", "fft", "hop", "pool", "tempo_factors", "training_pairs",
+            "train_and_calibration_manifest_sha256", "holdout_manifest_sha256",
+            "rejection", "model_parameters", "versions")
+    return {"schema_version": 1, "model_id": MODEL_ID, **{key: report[key] for key in keys}}
+
+
 def run(dataset, holdout, output):
     if dataset.resolve() == holdout.resolve():
         raise ValueError("Holdout must be stored separately.")
@@ -175,6 +184,7 @@ def run(dataset, holdout, output):
     }
     output.mkdir(parents=True, exist_ok=True)
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    (output / "model.json").write_text(json.dumps(export_model(report), indent=2) + "\n")
     (output / "predictions.json").write_text(json.dumps(holdout_rows, indent=2) + "\n")
     print(json.dumps({key: report[key] for key in
                       ("training_pairs", "calibration", "holdout", "exact_fingerprint_holdout",

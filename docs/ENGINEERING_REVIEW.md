@@ -127,7 +127,9 @@ research experiment; run the experiment separately.
 
 ## Release decision
 
-Keep the exact matcher in the web API for now. A cloud demo requires verified
+Keep the exact matcher as the default. An optional, bounded experimental ML search
+is now described in [ML runtime integration](ML_RUNTIME.md); it is not a production
+release decision. A cloud demo requires verified
 TLS, provider role/permissions, actual hosting connections, seed data,
 monitoring, quota review and phone checks. Once the learned method is validated
 on a substantially larger authorized dataset, explore a two-stage retrieval

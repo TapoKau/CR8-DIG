@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "model_id": "cr8-chroma-logistic-v1",
+  "feature_names": [
+    "global_alignment",
+    "alignment_contrast",
+    "local_median",
+    "local_minimum",
+    "local_maximum",
+    "global_chroma",
+    "query_chroma_variation"
+  ],
+  "fft": 4096,
+  "hop": 1024,
+  "pool": 2,
+  "tempo_factors": [
+    0.85,
+    1.0,
+    1.15
+  ],
+  "training_pairs": 472,
+  "train_and_calibration_manifest_sha256": "a5943c4a73cfb8443d0bd387ca2f4d6492f65382972451b3820faf66bee89db5",
+  "holdout_manifest_sha256": "5dcbadecfdff52f83e8587cf398490861610e54192b5767c8c3447e5165681f1",
+  "rejection": {
+    "score": 1.1366505253314632,
+    "margin": 4.912858099257729
+  },
+  "model_parameters": {
+    "mean": [
+      0.8595179499963582,
+      0.12613865152253942,
+      0.9006970682639187,
+      0.8912928263514729,
+      0.9112472904183097,
+      0.9766075385071463,
+      0.11207922090286926
+    ],
+    "scale": [
+      0.09675559543397705,
+      0.06173481703844903,
+      0.09239970422080893,
+      0.0929434743734419,
+      0.09195785133915313,
+      0.09062159449545365,
+      0.022686380479778678
+    ],
+    "coefficients": [
+      1.7528032382053957,
+      2.2782333400087733,
+      2.0548731518576027,
+      2.101215583757714,
+      1.8805613035083666,
+      0.005764734322510352,
+      -0.3341085056255071
+    ],
+    "intercept": -2.963420037404573
+  },
+  "versions": {
+    "sklearn": "1.8.0",
+    "numpy": "2.3.5"
+  }
+}

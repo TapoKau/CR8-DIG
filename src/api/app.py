@@ -1,6 +1,8 @@
 import requests
 import asyncio
 import logging
+import os
+from typing import Literal
 from contextlib import contextmanager
 from time import perf_counter
 from uuid import uuid4
@@ -22,8 +24,17 @@ from src.acoustic_features import (
 )
 from src.deployment import settings_from_env
 from src import reference_store
+from src.ml_runtime import load_catalogue
 
 SETTINGS = settings_from_env()
+# An administrator must explicitly supply the offline-built catalogue. A
+# corrupt configured artifact stops startup instead of silently changing model
+# versions or claiming a working experimental search.
+_catalogue_path = os.environ.get("CR8_DIG_ML_CATALOG")
+try:
+    ML_CATALOGUE = load_catalogue(_catalogue_path) if _catalogue_path else None
+except (ValueError, OSError):
+    raise RuntimeError("Configured experimental catalogue is unavailable or invalid.") from None
 
 # Limit expensive recognition work to one request at a time in this local prototype.
 RECOGNITION_SLOT = BoundedSemaphore(1)
@@ -167,14 +178,23 @@ def recognition_library():
             raise HTTPException(503, "The reference index is unavailable.") from None
 
 
-def _recognise_clip(data):
+def _recognise_clip(data, mode="exact"):
     audio, rate = read_pcm_wav(data)
-    return reference_store.match(SETTINGS, fingerprint_audio(audio, rate))
+    if mode == "experimental":
+        return ML_CATALOGUE.identify(audio, rate)
+    result = reference_store.match(SETTINGS, fingerprint_audio(audio, rate))
+    # Keep the legacy exact-response contract; advertise the optional second
+    # search only when a validated catalogue really is loaded.
+    if ML_CATALOGUE is not None:
+        result["experimental_available"] = True
+    return result
 
 
 @app.post("/recognition")
-async def recognise_audio(request: Request):
-    """Identify a bounded PCM WAV clip against the configured reference index."""
+async def recognise_audio(request: Request, mode: Literal["exact", "experimental"] = "exact"):
+    """Search exact hashes or explicitly request the separate experimental catalogue."""
+    if mode == "experimental" and ML_CATALOGUE is None:
+        raise HTTPException(503, "Experimental sample search is not configured.")
     if request.headers.get("content-type", "").split(";")[0].lower() != "audio/wav":
         raise HTTPException(415, "Send a 16-bit PCM WAV using audio/wav.")
     if not RECOGNITION_SLOT.acquire(blocking=False):
@@ -199,7 +219,7 @@ async def recognise_audio(request: Request):
             raise HTTPException(408, "Audio upload timed out.") from None
         try:
             # CPU-intensive work must not block MusicBrainz or health requests.
-            return await run_in_threadpool(_recognise_clip, bytes(data))
+            return await run_in_threadpool(_recognise_clip, bytes(data), mode)
         except reference_store.StoreUnavailable:
             raise HTTPException(503, "The reference index is unavailable.")
         except ValueError as error:

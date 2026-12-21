@@ -15,7 +15,7 @@ import Crate from "./components/Crate";
 import useCrate from "./hooks/useCrate";
 import useRecognition from "./hooks/useRecognition";
 import RecognitionPanel from "./components/RecognitionPanel";
-import type { AcousticMatch } from "./types/recognition";
+import type { RecordingIdentity } from "./types/recognition";
 
 import "./styles/global.css";
 import "./styles/turntable.css";
@@ -65,7 +65,7 @@ export default function App() {
         [blob], "Recorded audio", { type: blob.type }
     )));
 
-    function exploreMatch(match: AcousticMatch) {
+    function exploreMatch(match: RecordingIdentity) {
         if (!match.musicbrainz_id) return;
         void music.selectTrack({
             id: match.musicbrainz_id, title: match.title, artist: match.artist,
