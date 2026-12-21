@@ -1,0 +1,8 @@
+# Python 3.12 CI/research environment; the existing Windows 3.15 requirements.txt
+# remains available for Tshepo's local environment.
+-r requirements-cloud.txt
+pytest==9.2.0
+httpx==0.28.1
+matplotlib==3.10.8
+librosa==1.0.1
+scikit-learn==1.8.0

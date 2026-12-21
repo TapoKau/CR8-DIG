@@ -26,3 +26,11 @@ audio/uploads/
 
 # Generated outputs
 outputs/
+# Local acoustic index and generated demo audio (never commit catalog data)
+.cr8dig/
+
+# Deployment credentials (examples contain no secrets)
+.env.*
+!.env.example
+!frontend/.env.example
+.vercel/
