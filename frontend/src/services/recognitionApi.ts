@@ -1,4 +1,4 @@
-import type { RecognitionResult } from "../types/recognition";
+import type { RecognitionResult, RecognitionMode } from "../types/recognition";
 import { apiEndpoint } from "./musicApi";
 
 const MAX_SECONDS = 15;
@@ -51,8 +51,8 @@ export async function encodeQueryWav(blob: Blob): Promise<ArrayBuffer> {
     }
 }
 
-export async function identifyClip(blob: Blob): Promise<RecognitionResult> {
-    const endpoint = apiEndpoint("/recognition");
+export async function identifyClip(blob: Blob, mode: RecognitionMode = "exact"): Promise<RecognitionResult> {
+    const endpoint = apiEndpoint(mode === "experimental" ? "/recognition?mode=experimental" : "/recognition");
     const wav = await encodeQueryWav(blob);
     let response: Response;
     try {

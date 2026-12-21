@@ -3,7 +3,8 @@
 **Research result, not a public recognition accuracy claim.** A logistic
 regression candidate ranker combines chroma alignment scores, pitch-class
 rotation, tempo hypotheses and local matching. The existing API continues
-using exact fingerprints. No commercial audio is included.
+using exact fingerprints by default. The later [experimental runtime integration](../docs/ML_RUNTIME.md)
+exports this same frozen model for a separate opt-in search. No commercial audio is included.
 
 - Train: 4 original development references, 118 queries, 472 labelled candidate pairs.
 - Calibration: the previous evaluation split, including 104 known and 14 unknown queries.

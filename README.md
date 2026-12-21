@@ -147,7 +147,7 @@ it does not establish recognition accuracy for actual sampled music.
 Librosa provides the independent
 [pitch-shift](https://librosa.org/doc/1.1.0/api/generated/librosa.effects.pitch_shift.html)
 and [time-stretch](https://librosa.org/doc/1.1.0/api/generated/librosa.effects.time_stretch.html)
-effects. The original acoustic matcher and the React interface are unchanged.
+effects. The original acoustic matcher was unchanged by the benchmark.
 
 ## Data and limitations
 
@@ -158,12 +158,13 @@ set, with links to historical sources, not a comprehensive taxonomy or a
 prediction about a particular recording.
 
 Acoustic matching currently recognises unchanged or slightly perturbed
-excerpts against a small local reference library. It is not a trained machine
-learning model, source separator, commercial-song catalog, or validated
-detector for tempo/pitch-transformed samples. A successful recording match
+excerpts against a small reference library. The default exact matcher is not a
+trained machine learning model, source separator or commercial-song catalogue.
+An opt-in experimental ranker now suggests possible altered sources from a
+small separately curated catalogue, without a real-song accuracy claim. A successful recording match
 can lead to documented sample relationships only when a correct MusicBrainz
 recording ID was provided for that reference. Streaming-link processing,
-scaled audio indexing, calibrated confidence and learned sample similarity
+scaled audio indexing, calibrated confidence and real-world performance validation
 remain future milestones.
 
 ## Technologies
@@ -179,7 +180,9 @@ See [Deployment guide](docs/CLOUD_DEPLOYMENT.md) for Vercel + Render + Supabase,
 
 - [Engineering review, threat model and annotated code map](docs/ENGINEERING_REVIEW.md).
 - [Offline supervised ranker study](reports/ml_ranker_v1.md): controlled, source-disjoint
-  synthetic holdout experiment; the public API still uses the exact matcher.
+  synthetic holdout experiment; the default API still uses the exact matcher.
+- [Experimental model integration and local demo](docs/ML_RUNTIME.md): optional
+  live inference, explicit candidate search, bounded private catalogue builder.
 - [Deployment guide](docs/CLOUD_DEPLOYMENT.md): restricted PostgreSQL runtime role,
   separate admin credential, verified TLS and release checks.
 - `scripts/bootstrap.ps1` verifies a fresh Windows clone without changing Git

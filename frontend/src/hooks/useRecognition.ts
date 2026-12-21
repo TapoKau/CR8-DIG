@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { identifyClip } from "../services/recognitionApi";
-import type { RecognitionResult } from "../types/recognition";
+import type { RecognitionResult, RecognitionMode } from "../types/recognition";
 
 export default function useRecognition() {
     const [result, setResult] = useState<RecognitionResult | null>(null);
@@ -15,14 +15,14 @@ export default function useRecognition() {
         setError("");
     }
 
-    async function identify(clip: Blob) {
+    async function identify(clip: Blob, mode: RecognitionMode = "exact") {
         if (pending) return;
         const id = ++requestId.current;
         setPending(true);
         setResult(null);
         setError("");
         try {
-            const response = await identifyClip(clip);
+            const response = await identifyClip(clip, mode);
             if (id === requestId.current) setResult(response);
         } catch (error) {
             if (id === requestId.current) setError(error instanceof Error ? error.message : "Recognition failed.");

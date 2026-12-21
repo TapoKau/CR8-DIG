@@ -19,5 +19,9 @@ services:
         value: "12"
       - key: CR8_DIG_METADATA_PER_MINUTE
         value: "45"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
       - key: MUSICBRAINZ_CONTACT
         value: https://github.com/TapoKau/CR8-DIG
