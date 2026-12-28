@@ -34,3 +34,6 @@ outputs/
 !.env.example
 !frontend/.env.example
 .vercel/
+
+# Root Supabase CLI and other Node development dependencies
+node_modules/

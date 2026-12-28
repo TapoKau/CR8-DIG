@@ -188,3 +188,7 @@ See [Deployment guide](docs/CLOUD_DEPLOYMENT.md) for Vercel + Render + Supabase,
 - `scripts/bootstrap.ps1` verifies a fresh Windows clone without changing Git
   branches. Python 3.12 uses `requirements-dev.txt`; the existing local Python
   3.15 setup remains supported through `requirements.txt`.
+
+## Supabase developer tooling
+
+For the hosted catalogue setup and safe migration handoff, see [Supabase setup](supabase/README.md). The pinned CLI and local configuration are developer-only; no production schema is changed by installation or initialization.

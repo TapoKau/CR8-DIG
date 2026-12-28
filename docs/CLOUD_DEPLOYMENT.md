@@ -42,6 +42,8 @@ available. It never deletes the original OneDrive tree or touches cloud credenti
 
 ## 2. Dedicated Supabase database and verified TLS
 
+For an existing hosted project, first follow the [Supabase CLI setup and migration review gate](../supabase/README.md). Do not reprovision or push the local config before reviewing the hosted state. Linking the CLI alone does not establish runtime connectivity.
+
 Create a new project; do not reuse another application's database. Review
 the selected plan, quotas, and network settings yourself before provisioning.
 Copy the PostgreSQL direct or session-pooler connection information from Connect.
