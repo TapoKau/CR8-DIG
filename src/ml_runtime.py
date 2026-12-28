@@ -180,3 +180,25 @@ def load_catalogue(path, ranker=None):
         return Catalogue(label(data["label"]), tuple(refs), ranker or load_ranker())
     except (KeyError, TypeError, OverflowError):
         raise ValueError("Invalid catalogue artifact.") from None
+
+
+def configured_catalogue(env):
+    """Load an explicit admin artifact or the opt-in synthetic preview.
+
+    The preview creates a bounded, deterministic fixture once at startup.
+    A temporary directory is removed after validation; neither runtime
+    requests nor the model can write to the acoustic database.
+    """
+    path = env.get("CR8_DIG_ML_CATALOG")
+    demo = env.get("CR8_DIG_ML_DEMO", "0")
+    if demo not in ("0", "1") or (path and demo == "1"):
+        raise ValueError("Choose either a catalogue path or the synthetic demo.")
+    if path:
+        return load_catalogue(path)
+    if demo == "1":
+        from tempfile import TemporaryDirectory
+        from src.sample_lab import build_catalogue_only
+        with TemporaryDirectory(prefix="cr8-ml-preview-") as temporary:
+            path = build_catalogue_only(Path(temporary) / "catalogue.json")
+            return load_catalogue(path)
+    return None

@@ -4,6 +4,7 @@ import type { RecognitionResult, RecognitionMode } from "../types/recognition";
 
 export default function useRecognition() {
     const [result, setResult] = useState<RecognitionResult | null>(null);
+    const [experimentalAvailable, setExperimentalAvailable] = useState(false);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
     const requestId = useRef(0);
@@ -11,6 +12,7 @@ export default function useRecognition() {
     function reset() {
         requestId.current++;
         setResult(null);
+        setExperimentalAvailable(false);
         setPending(false);
         setError("");
     }
@@ -23,12 +25,15 @@ export default function useRecognition() {
         setError("");
         try {
             const response = await identifyClip(clip, mode);
-            if (id === requestId.current) setResult(response);
+            if (id === requestId.current) {
+                setResult(response);
+                setExperimentalAvailable("method" in response || Boolean(response.experimental_available));
+            }
         } catch (error) {
             if (id === requestId.current) setError(error instanceof Error ? error.message : "Recognition failed.");
         } finally {
             if (id === requestId.current) setPending(false);
         }
     }
-    return { result, pending, error, identify, reset };
+    return { result, pending, error, experimentalAvailable, identify, reset };
 }

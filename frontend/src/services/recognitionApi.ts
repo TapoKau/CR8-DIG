@@ -1,17 +1,19 @@
 import type { RecognitionResult, RecognitionMode } from "../types/recognition";
 import { apiEndpoint } from "./musicApi";
 
-const MAX_SECONDS = 15;
+import { encodePcmMono, QUERY_SAMPLE_RATE, MAX_QUERY_SECONDS, MIN_QUERY_SECONDS } from "./pcm";
+
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
 
-// Browsers record in different formats. Convert a complete, decoded clip to
-// mono PCM WAV so the Python endpoint does not depend on a platform codec.
+// Decode the platform's native recording format, then downmix and resample
+// locally. The server receives only the bounded mono query, never the original
+// file, its title or browser-recorded container metadata.
 export async function encodeQueryWav(blob: Blob): Promise<ArrayBuffer> {
     if (!blob.size || blob.size > MAX_INPUT_BYTES) {
         throw new Error("Choose a non-empty audio file under 20 MB.");
     }
-    if (typeof AudioContext === "undefined") {
-        throw new Error("This browser does not support audio decoding.");
+    if (typeof AudioContext === "undefined" || typeof OfflineAudioContext === "undefined") {
+        throw new Error("This browser does not support audio decoding. Try a recent browser.");
     }
     const context = new AudioContext();
     try {
@@ -21,31 +23,27 @@ export async function encodeQueryWav(blob: Blob): Promise<ArrayBuffer> {
         } catch {
             throw new Error("Could not decode this recording. Try a WAV file or another browser.");
         }
-        if (decoded.duration < 3) throw new Error("Record or choose at least 3 seconds of audio.");
-        const frames = Math.min(decoded.length, Math.floor(MAX_SECONDS * decoded.sampleRate));
-        const output = new ArrayBuffer(44 + frames * 2);
-        const view = new DataView(output);
-        function text(offset: number, value: string) {
-            for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+        if (decoded.duration < MIN_QUERY_SECONDS) {
+            throw new Error("Record or choose at least 3 seconds of audio.");
         }
-        text(0, "RIFF"); view.setUint32(4, output.byteLength - 8, true);
-        text(8, "WAVE"); text(12, "fmt ");
-        view.setUint32(16, 16, true);
-        view.setUint16(20, 1, true); // PCM
-        view.setUint16(22, 1, true); // mono
-        view.setUint32(24, decoded.sampleRate, true);
-        view.setUint32(28, decoded.sampleRate * 2, true);
-        view.setUint16(32, 2, true);
-        view.setUint16(34, 16, true);
-        text(36, "data"); view.setUint32(40, frames * 2, true);
-        const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i));
-        for (let frame = 0; frame < frames; frame++) {
-            let value = 0;
-            for (const channel of channels) value += channel[frame];
-            value = Math.max(-1, Math.min(1, value / channels.length));
-            view.setInt16(44 + frame * 2, value < 0 ? value * 32768 : value * 32767, true);
+        const sourceFrames = Math.min(decoded.length, Math.floor(MAX_QUERY_SECONDS * decoded.sampleRate));
+        const targetFrames = Math.min(MAX_QUERY_SECONDS * QUERY_SAMPLE_RATE,
+            Math.floor(sourceFrames * QUERY_SAMPLE_RATE / decoded.sampleRate));
+        const offline = new OfflineAudioContext(1, targetFrames, QUERY_SAMPLE_RATE);
+        const mono = offline.createBuffer(1, sourceFrames, decoded.sampleRate);
+        const samples = mono.getChannelData(0);
+        // Downmix explicitly: don't let multichannel speaker-layout defaults
+        // silently discard channels that could contain the sample.
+        for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
+            const values = decoded.getChannelData(channel);
+            for (let i = 0; i < sourceFrames; i++) samples[i] += values[i] / decoded.numberOfChannels;
         }
-        return output;
+        const source = offline.createBufferSource();
+        source.buffer = mono;
+        source.connect(offline.destination);
+        source.start();
+        const rendered = await offline.startRendering();
+        return encodePcmMono(rendered.getChannelData(0));
     } finally {
         await context.close().catch(() => undefined);
     }

@@ -115,3 +115,9 @@
 .acoustic-match strong { font-size: 16px; }
 .acoustic-match .small-action { align-self: flex-start; }
 .match-heading { font-weight: 700; color: var(--cherry); }
+
+.root-path { background: var(--paper); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.influence-path { display: flex; flex-direction: column; align-items: center; list-style: none; margin: 0 0 8px; padding: 0; }
+.influence-path li { font-size: 14px; font-weight: 600; text-align: center; }
+.influence-path li + li::before { content: "↓"; display: block; color: var(--cherry); padding: 4px; }
+.root-sources summary { cursor: pointer; font-size: 13px; font-weight: 600; min-height: 44px; display: list-item; padding: 12px 0; }
