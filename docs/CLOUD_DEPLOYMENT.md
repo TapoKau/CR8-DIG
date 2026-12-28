@@ -67,21 +67,39 @@ in Render, or use either URI in Vercel/VITE_ variables.
 
 ### Recommended: interactive setup from a private terminal
 
-Use Python 3.12 and install `requirements-cloud.txt`. From the project root run:
+Use Python 3.12 and install `requirements-cloud.txt`. From the project root
+first run the strictly read-only connectivity check:
 
 ```powershell
-.\.venv\Scripts\python.exe -m src.provision_cloud
+.\.venv\Scripts\python.exe -m src.provision_cloud --check-only
 ```
 
-Follow the prompts for Session pooler Host, project reference (the suffix of
-`postgres.PROJECT_REF`), local server root certificate path, and database
-passwords. Use a password manager to generate and save a separate random
-runtime password (at least 24 URL-safe characters: letters, numbers, hyphens,
-underscores). Password inputs are masked. The command validates the provider
-hostname, applies both versioned migrations, creates the restricted LOGIN
-role with a SCRAM verifier, verifies the runtime role against the actual
-pooler and seeds the two original demo recordings. An existing runtime
-password is never silently reset; rerun with the same password if needed.
+The CR8 DIG project reference and Session pooler host are prefilled. Select the
+provider's downloaded root certificate in the file picker; use
+`--certificate "C:\path\to\certificate.crt"` for a manually selected file.
+If the local Python lacks Tk or a graphical display, enter the full file path
+when prompted. For a different project, pass both `--host` and `--project-ref`
+from that project's current Session pooler settings. The script validates the
+local CA and requests the administrator password with masked input. The
+read-only check verifies TLS and the authenticated database identity without
+migrating or creating roles. If it fails, share only `FAILED STAGE` and the
+fixed diagnostic category/SQLSTATE, not connection strings or passwords.
+
+Only after a successful preflight and explicit approval of the hosted schema,
+login and seed changes, run:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.provision_cloud --apply
+```
+
+This independently repeats the verified-TLS preflight, then requests a
+different, saved random runtime password (at least 24 URL-safe characters:
+letters, numbers, hyphens, underscores). It applies the existing versioned
+migrations, creates the restricted LOGIN role with a SCRAM verifier, verifies
+its access and seeds the two procedural references only if the catalogue is
+empty. An existing runtime password is never silently reset; rerun with the
+same password if needed. If a previous run committed some stages, inspect the
+state before retrying; a nonempty catalogue is kept without seeding.
 The output contains only a runtime URI **template**, not your credential.
 Replace RUNTIME_PASSWORD privately in Render's secret environment; use the
 same provider certificate in Render as a secret file named supabase-ca.crt.
