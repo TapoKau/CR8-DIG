@@ -1,7 +1,10 @@
 import os
+import math
 import threading
 import time
 from collections import OrderedDict
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from uuid import UUID
 
 import requests
@@ -13,17 +16,68 @@ HEADERS = {
     ) + ")"
 }
 
-# MusicBrainz limits clients to roughly one request per second.
-# Cache successful calls for five minutes; never cache failures.
+# MusicBrainz limits clients to roughly one request per second. The lock
+# covers the whole upstream attempt, including retries, so concurrent users
+# cannot bypass that spacing. Cache only successful payloads.
 _LOCK = threading.Lock()
 _CACHE = OrderedDict()
 _CACHE_TTL = 300
 _CACHE_LIMIT = 128
+_MIN_INTERVAL = 1.1
+_MAX_ATTEMPTS = 2
+_HTTP_TIMEOUT = (3, 5)  # connection and socket-read timeouts, seconds
+_DEFAULT_COOLDOWN = 15
 _last_request = float("-inf")
+_cooldown = None  # (monotonic deadline, fixed reason, upstream HTTP status)
+
+
+class MusicServiceUnavailable(requests.RequestException):
+    """A classified failure which contains no raw upstream URL or response."""
+
+    def __init__(self, reason, upstream_status=None, retry_after=None):
+        super().__init__("Music service temporarily unavailable.")
+        self.reason = reason
+        self.upstream_status = upstream_status
+        self.retry_after = retry_after
+
+
+def retry_delay(header, default=_DEFAULT_COOLDOWN):
+    """Accept Retry-After seconds or HTTP dates; malformed hints use a default."""
+    if header:
+        try:
+            if header.isascii() and header.isdecimal():
+                delay = int(header)
+            else:
+                date = parsedate_to_datetime(header)
+                if date.tzinfo is None:
+                    date = date.replace(tzinfo=timezone.utc)
+                delay = math.ceil((date - datetime.now(timezone.utc)).total_seconds())
+            # Keep the cooldown finite even if a provider sends a bad hint.
+            return min(86400, max(1, delay))
+        except (ValueError, OverflowError, TypeError, AttributeError):
+            pass
+    return default
+
+
+def _unavailable(reason, status=None, delay=_DEFAULT_COOLDOWN):
+    global _cooldown
+    _cooldown = (time.monotonic() + delay, reason, status)
+    return MusicServiceUnavailable(reason, status, delay)
+
+
+def _validate_payload(path, data):
+    if not isinstance(data, dict):
+        raise ValueError("Expected a JSON object")
+    if path == "/recording":
+        records = data.get("recordings")
+        if not isinstance(records, list) or not all(isinstance(row, dict) for row in records):
+            raise ValueError("Invalid recording search response")
+    elif not data.get("id") or not isinstance(data.get("relations", []), list):
+        raise ValueError("Invalid recording lookup response")
 
 
 def request_json(path, parameters):
-    global _last_request
+    global _last_request, _cooldown
     key = (path, tuple(sorted(parameters.items())))
     with _LOCK:
         now = time.monotonic()
@@ -31,17 +85,54 @@ def request_json(path, parameters):
         if cached and now - cached[0] < _CACHE_TTL:
             _CACHE.move_to_end(key)
             return cached[1]
-        # Serialize upstream calls, including concurrent browser requests.
-        time.sleep(max(0, 1.1 - (now - _last_request)))
-        _last_request = time.monotonic()
-        response = requests.get(
-            BASE_URL + path,
-            params=parameters,
-            headers=HEADERS,
-            timeout=15,
-        )
-        response.raise_for_status()
-        data = response.json()
+        # A provider requesting a pause must not receive a new request for
+        # every different search term. Cached successes remain usable.
+        if _cooldown is not None:
+            deadline, reason, status = _cooldown
+            if now < deadline:
+                raise MusicServiceUnavailable(reason, status, math.ceil(deadline - now))
+            _cooldown = None
+
+        for attempt in range(_MAX_ATTEMPTS):
+            time.sleep(max(0, _MIN_INTERVAL - (time.monotonic() - _last_request)))
+            _last_request = time.monotonic()
+            try:
+                response = requests.get(
+                    BASE_URL + path, params=parameters, headers=HEADERS,
+                    timeout=_HTTP_TIMEOUT, allow_redirects=False,
+                )
+            except requests.exceptions.SSLError:
+                # Never relax certificate verification to resolve a TLS failure.
+                raise _unavailable("tls", delay=60) from None
+            except (requests.Timeout, requests.ConnectionError) as error:
+                reason = "timeout" if isinstance(error, requests.Timeout) else "network"
+                if attempt + 1 < _MAX_ATTEMPTS:
+                    continue
+                raise _unavailable(reason) from None
+            except requests.RequestException:
+                raise _unavailable("transport") from None
+
+            status = response.status_code
+            if status == 404 and path.startswith("/recording/"):
+                raise requests.HTTPError("Recording not found.", response=response)
+            if status in (429, 503):
+                # 503 can signal MusicBrainz rate limiting. Do not immediately
+                # retry it or rotate IPs; honor the provider's requested pause.
+                reason = "throttled" if status == 429 else "upstream_unavailable"
+                raise _unavailable(reason, status, retry_delay(response.headers.get("Retry-After")))
+            if status in (401, 403):
+                raise _unavailable("access_denied", status, retry_delay(response.headers.get("Retry-After"), 60))
+            if status in (502, 504) and not response.headers.get("Retry-After") and attempt + 1 < _MAX_ATTEMPTS:
+                continue
+            if not 200 <= status < 300:
+                raise _unavailable("upstream_http", status, retry_delay(response.headers.get("Retry-After")))
+            try:
+                data = response.json()
+                _validate_payload(path, data)
+            except ValueError:
+                raise _unavailable("invalid_response", status) from None
+            break
+
         _CACHE[key] = (time.monotonic(), data)
         _CACHE.move_to_end(key)
         if len(_CACHE) > _CACHE_LIMIT:

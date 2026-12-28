@@ -178,6 +178,38 @@ intended deploy environment and trigger a rebuild. Update the Render allowlist
 if the Vercel preview origin changes. CORS restricts browser origins, not
 direct requests from scripts; it is not authentication.
 
+### MusicBrainz outage triage
+
+An HTTP 200 from `/ready` verifies the acoustic index, not the upstream
+music metadata service. On an HTTP 503 from `/search` or a recording's
+`/samples` endpoint, use the response `X-Request-ID` to find the matching
+`provider=musicbrainz` warning in the Render logs. The log records only the
+correlation ID, fixed failure category, upstream HTTP status (if known) and
+retry interval; it deliberately excludes search terms and raw exceptions.
+
+| Reason | What to check |
+| --- | --- |
+| `throttled` / `upstream_unavailable` | MusicBrainz rate-limit or service status. Wait for the indicated `Retry-After`. A 503 alone does not prove throttling. |
+| `access_denied` | Provider access policy and the configured project contact in the User-Agent. Do not switch IPs to bypass a block. |
+| `network` / `timeout` / `transport` | Render outbound network connectivity and provider reachability. |
+| `tls` | Certificate trust and the server identity. Never disable TLS verification. |
+| `upstream_http` / `invalid_response` | Provider response/status and documented API contract. |
+
+The client spaces upstream requests by at least 1.1 seconds per process,
+allows at most one additional attempt for network/timeouts or 502/504 without
+a backoff hint, and does not immediately retry 429/503. A shared in-process
+cooldown respects Retry-After (seconds or HTTP date, with a one-day safety
+cap), including requests for different tracks. Successful cached data remains
+usable within its five-minute freshness window. This does not fix a persistent
+provider/network block; retry only when the cooldown expires. The per-process
+limits are designed for the existing single-worker deployment, not a scaled
+fleet. See [MusicBrainz rate limiting](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting).
+
+Recheck a known search and known recording lookup after deployment; record the
+HTTP status and safe category. Do not mark music discovery as working until
+both return real metadata. Acoustic recognition uses a separate index and
+remains independent of the MusicBrainz service.
+
 ## 6. Release gate
 
 - GET /health checks liveness; GET /ready verifies the restricted database
