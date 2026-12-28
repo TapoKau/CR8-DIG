@@ -34,8 +34,13 @@ async function request<T>(
             throw new Error("Request limit reached. Try again in a minute.");
         }
         if (response.status === 503) {
+            // The API exposes only a safe retry interval, not provider internals.
+            const seconds = Number(response.headers.get("Retry-After"));
+            const wait = Number.isSafeInteger(seconds) && seconds > 0
+                ? ` Try again in ${seconds < 60 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`}.`
+                : " Try again shortly.";
             throw new Error(
-                "Music service temporarily unavailable."
+                "Music service temporarily unavailable." + wait
             );
         }
 

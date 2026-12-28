@@ -103,6 +103,28 @@ def test_metadata_backpressure(monkeypatch):
         api.METADATA_SLOTS.release()
 
 
+@pytest.mark.parametrize("route,method", [
+    ("/search?q=private-search-term", "search_recordings"),
+    ("/recordings/567671b0-53f8-4314-91bc-fae87cd0197b/samples", "get_sample_relationships"),
+])
+def test_provider_outage_has_safe_correlated_diagnostics(monkeypatch, caplog, route, method):
+    from src.services.musicbrainz_service import MusicServiceUnavailable
+
+    monkeypatch.setattr(api, "SETTINGS", settings_from_env({}))
+    def unavailable(*args):
+        raise MusicServiceUnavailable("upstream_unavailable", 503, 40)
+    monkeypatch.setattr(api, method, unavailable)
+    with TestClient(api.app) as client:
+        response = client.get(route)
+        assert response.status_code == 503
+        assert response.json() == {"detail": "Music service temporarily unavailable."}
+        assert response.headers["retry-after"] == "40"
+        assert client.get("/health").status_code == 200
+    expected = f"request_id={response.headers['x-request-id']} provider=musicbrainz reason=upstream_unavailable upstream_status=503 retry_after=40"
+    assert expected in caplog.text
+    assert "private-search-term" not in caplog.text
+
+
 def test_response_correlation_and_privacy_headers():
     with TestClient(api.app) as client:
         first = client.get("/health", headers={"X-Request-ID": "untrusted-id"})

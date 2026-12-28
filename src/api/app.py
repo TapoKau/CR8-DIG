@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.services.musicbrainz_service import (
+    MusicServiceUnavailable,
     search_recordings,
     format_recording,
     get_sample_relationships
@@ -74,6 +75,7 @@ app.add_middleware(
 async def privacy_safe_request_log(request: Request, call_next):
     # Generate our own correlation ID; never trust or log an attacker-supplied ID.
     request_id = uuid4().hex
+    request.state.request_id = request_id
     start = perf_counter()
     response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
@@ -120,8 +122,20 @@ def ready():
             **recognition_library()}
 
 
+def metadata_unavailable(request: Request, error: MusicServiceUnavailable):
+    # Diagnostic fields come from our fixed error categories, not from the
+    # provider's response body, exception string, URL or the user's search.
+    LOGGER.warning(
+        "request_id=%s provider=musicbrainz reason=%s upstream_status=%s retry_after=%s",
+        request.state.request_id, error.reason, error.upstream_status, error.retry_after,
+    )
+    headers = {"Retry-After": str(error.retry_after)} if error.retry_after else None
+    return HTTPException(503, "Music service temporarily unavailable.", headers=headers)
+
+
 @app.get("/search")
 def search_music(
+    request: Request,
     q: str = Query(min_length=1, max_length=200),
     limit: int = Query(default=5, ge=1, le=25)
 ):
@@ -136,6 +150,8 @@ def search_music(
         enforce_budget("metadata", SETTINGS.metadata_limit)
         try:
             recordings = search_recordings(q.strip(), limit)
+        except MusicServiceUnavailable as error:
+            raise metadata_unavailable(request, error) from None
         except requests.RequestException:
             raise HTTPException(503, "Music service temporarily unavailable.") from None
 
@@ -146,12 +162,14 @@ def search_music(
     }
 
 @app.get("/recordings/{recording_id}/samples")
-def discover_samples(recording_id: UUID):
+def discover_samples(request: Request, recording_id: UUID):
 
     with limited_slot(METADATA_SLOTS):
         enforce_budget("metadata", SETTINGS.metadata_limit)
         try:
             relationships = get_sample_relationships(str(recording_id))
+        except MusicServiceUnavailable as error:
+            raise metadata_unavailable(request, error) from None
         except requests.HTTPError as error:
             if error.response is not None and error.response.status_code == 404:
                 raise HTTPException(404, "Recording not found.") from None
