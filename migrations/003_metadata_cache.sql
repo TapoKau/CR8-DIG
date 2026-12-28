@@ -41,8 +41,9 @@ BEGIN
        OR jsonb_array_length(p_payload->'samples_from') + jsonb_array_length(p_payload->'sampled_by') > 100 THEN
         RAISE EXCEPTION 'Metadata snapshot exceeds limits' USING ERRCODE = '22023';
     END IF;
+    -- JSON operators and || have equal precedence; bracket each extraction.
     FOR item IN SELECT value FROM jsonb_array_elements(
-        jsonb_build_array(p_payload->'recording') || p_payload->'samples_from' || p_payload->'sampled_by')
+        jsonb_build_array(p_payload->'recording') || (p_payload->'samples_from') || (p_payload->'sampled_by'))
     LOOP
         IF jsonb_typeof(item) IS DISTINCT FROM 'object'
            OR COALESCE(item->>'id','') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
@@ -50,6 +51,10 @@ BEGIN
            OR jsonb_typeof(item->'artist') IS DISTINCT FROM 'string'
            OR length(item->>'title') NOT BETWEEN 1 AND 512
            OR length(item->>'artist') NOT BETWEEN 1 AND 512
+           OR (item ? 'duration' AND jsonb_typeof(item->'duration') NOT IN ('number', 'null'))
+           OR (item ? 'release_date' AND jsonb_typeof(item->'release_date') NOT IN ('string', 'null'))
+           OR length(item->>'release_date') > 10
+           OR (item->>'release_id' IS NOT NULL AND item->>'release_id' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
            OR (item - ARRAY['id','title','artist','duration','release_date','release_id']) <> '{}'::jsonb THEN
             RAISE EXCEPTION 'Invalid metadata track' USING ERRCODE = '22023';
         END IF;

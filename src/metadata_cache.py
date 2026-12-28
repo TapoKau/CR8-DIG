@@ -124,7 +124,7 @@ def search(settings, query, limit):
                 FROM cr8dig_metadata.snapshots
                 CROSS JOIN LATERAL jsonb_array_elements(
                     jsonb_build_array(payload->'recording') ||
-                    payload->'samples_from' || payload->'sampled_by') AS t(track)
+                    (payload->'samples_from') || (payload->'sampled_by')) AS t(track)
                 WHERE fetched_at >= statement_timestamp() - interval '30 days'
                   AND (strpos(lower(track->>'title'), lower(%s)) > 0
                        OR strpos(lower(track->>'artist'), lower(%s)) > 0
@@ -161,8 +161,8 @@ def relationships(settings, recording_id):
             FROM cr8dig_metadata.snapshots
             WHERE fetched_at >= statement_timestamp() - interval '30 days'
               AND (recording_id = %s
-                   OR payload->'samples_from' @> jsonb_build_array(jsonb_build_object('id', %s::text))
-                   OR payload->'sampled_by' @> jsonb_build_array(jsonb_build_object('id', %s::text)))
+                   OR (payload->'samples_from') @> jsonb_build_array(jsonb_build_object('id', %s::text))
+                   OR (payload->'sampled_by') @> jsonb_build_array(jsonb_build_object('id', %s::text)))
             ORDER BY fetched_at DESC, recording_id
         """, (target, target, target)).fetchall()
     rows = _call(settings, load)

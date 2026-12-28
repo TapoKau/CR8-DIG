@@ -160,7 +160,7 @@ def test_timeout_phase_is_safe_and_classified(monkeypatch, error, reason):
     assert get.call_count == 2 and "sensitive" not in str(failure.value)
 
 
-def test_postgres_metadata_cache_round_trip(monkeypatch):
+def test_postgres_metadata_cache_round_trip():
     # Same guard as the acoustic integration test: no hosted database,
     # no production secrets, only the disposable local CI database.
     import os
@@ -207,6 +207,10 @@ def test_postgres_metadata_cache_round_trip(monkeypatch):
             cache.search(replace(settings, database_url=url), "test", 1)
         with pytest.raises(psycopg.errors.InvalidParameterValue), psycopg.connect(runtime) as db:
             db.execute("SELECT cr8dig_metadata.store_snapshot(%s, %s)", (A, Jsonb({"query": "private"})))
+        invalid = payload()
+        invalid["samples_from"][0]["query"] = "must not be stored"
+        with pytest.raises(psycopg.errors.InvalidParameterValue), psycopg.connect(runtime) as db:
+            db.execute("SELECT cr8dig_metadata.store_snapshot(%s, %s)", (A, Jsonb(invalid)))
         # Expiration makes it a miss, rather than living forever as current data.
         with cloud_index.connection(url, admin=True) as db:
             db.execute("UPDATE cr8dig_metadata.snapshots SET fetched_at=now()-interval '31 days'")
