@@ -27,6 +27,18 @@ The existing, tested Python migration path is still `migrations/001_cloud_index.
 3. Only after the baseline is reconciled, use `npx supabase migration new <name>` for new hosted changes, review the SQL, test on a disposable database and inspect `npx supabase db push --dry-run --skip-vault --remote`. Wait for explicit approval of the actual change before any `db push --yes --remote`. Avoid `--include-all`, seed/role imports or vault changes unless specifically reviewed and approved. Do not push the generated local config or functions without separate review and approval.
 4. For an eventual local-first workflow, use Docker and inspect the remote baseline before generating declarative schemas; keep `supabase/schemas/` and migration history in sync. Do not import hosted data or credentials into a local stack.
 
+### Hosted metadata migration record
+
+On 28 December 2026 the approved optional metadata cache was applied using the
+Supabase connector. Hosted migration version
+`20261228155856_cr8dig_metadata_cache` is mirrored exactly in
+[`supabase/migrations/20261228155856_cr8dig_metadata_cache.sql`](migrations/20261228155856_cr8dig_metadata_cache.sql).
+The older acoustic migrations remain separately under `migrations/` and were
+not re-applied or entered into migration history. **This is not a complete
+fresh-database baseline.** Do not run CLI reset, push or pull until the historic
+schema/role baseline is reconciled with explicit approval. See
+[the metadata release record](../docs/METADATA_RESILIENCE.md).
+
 ## Application connection
 
 CR8 DIG's React/Vite frontend calls the Python FastAPI API, which uses a restricted PostgreSQL runtime login over a verified TLS session pooler via psycopg. The catalogue is intentionally inaccessible to `anon` or browser clients. A public Supabase URL, publishable key and JWKS URL are useful for later Auth/Data API features, not for giving the frontend access to private fingerprints. No anonymous `todos` probe is necessary when the existing catalogue is available. If the catalogue is absent, stop and request a schema/setup decision instead of creating a public table.

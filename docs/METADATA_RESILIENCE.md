@@ -90,7 +90,7 @@ recognition and sample transformations are separate future evaluation tasks.
    Supabase CLI baseline **only after separate approval** as documented in
    `supabase/README.md`. The new SQL file is not automatically applied.
 3. Explicitly approve the hosted SQL change: create private schema/table/RLS
-   and one bounded function (`migrations/003_metadata_cache.sql`). Copy/review
+   and one bounded function (`supabase/migrations/20261228155856_cr8dig_metadata_cache.sql`). Copy/review
    this SQL as a new Supabase migration after the remote baseline is reconciled,
    preview with the CLI dry-run, and approve the actual push. Applying the
    SQL with an owner transaction through the established private admin migration
@@ -133,3 +133,31 @@ Disable the cache flag and redeploy the known-good release if necessary.
 The independent private snapshot table can remain unused; dropping it would
 delete historical evidence and needs separate approval. No fingerprint
 index rebuild or database password reset is necessary for cache rollback.
+
+## Hosted provisioning record — 28 December 2026
+
+The owner approved the additive cache release and historical metadata seed.
+The connected Supabase administration tool applied the exact SQL validated in
+disposable PostgreSQL CI (no CLI dry-run was possible in the unauthenticated
+executor). The remote migration ledger assigned `20261228155856_cr8dig_metadata_cache`;
+the versioned file under `supabase/migrations/` is now the sole canonical
+file and is read by the integration test. No baseline pull, ledger repair,
+existing schema modification, or configuration push was performed.
+
+Read-only before/after checks confirmed acoustic schema version 2 and two indexed
+reference recordings, RLS enabled on the new private cache, runtime SELECT and
+the narrow write function only, no direct writes/DDL, and no cache access for
+anon, authenticated or service_role. The approved historical SQL capture inserted
+one snapshot dated 17 December 2026 with one source and one later use; it was
+not independently refreshed and is eligible for reads only through its 30-day
+retention period. The security advisor returned no findings for the new cache.
+Existing INFO notices for the private request budget and an existing public table
+were not modified.
+
+Release activation is a service-level, non-secret opt-in
+`CR8_DIG_METADATA_CACHE=1` on the existing Render backend. It is deliberately not
+hard-coded into the Blueprint so new environments cannot activate it before
+their own approved migration. The feature remains off by default in code.
+The original `cr8dig` schema was provisioned outside the CLI migration ledger;
+do not use CLI reset, push, or pull against the hosted database until baseline
+reconciliation is explicitly approved and tested.

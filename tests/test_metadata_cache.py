@@ -181,7 +181,7 @@ def test_postgres_metadata_cache_round_trip():
 
     cloud_index.initialise(url)
     with cloud_index.connection(url, admin=True) as db:
-        db.execute((Path(__file__).resolve().parents[1] / "migrations/003_metadata_cache.sql")
+        db.execute((Path(__file__).resolve().parents[1] / "supabase/migrations/20261228155856_cr8dig_metadata_cache.sql")
                    .read_text(), prepare=False)
         db.execute("DELETE FROM cr8dig_metadata.snapshots")
     role, password = "cr8_cache_" + uuid4().hex, uuid4().hex + uuid4().hex
