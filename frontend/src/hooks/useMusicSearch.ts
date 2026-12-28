@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import { searchMusic, getSampleRelationships } from "../services/musicApi";
-import type { Track, SampleRelationships, CrateEntry } from "../types/music";
+import type { Track, SampleRelationships, CrateEntry, CacheEvidence } from "../types/music";
 
 export default function useMusicSearch() {
     const [query, setQuery] = useState("");
     const [results, setResults] = useState<Track[]>([]);
+    const [searchCache, setSearchCache] = useState<CacheEvidence | null>(null);
     const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
     const [relationships, setRelationships] = useState<SampleRelationships | null>(null);
     const [pending, setPending] = useState<"search" | "track" | null>(null);
@@ -22,6 +23,7 @@ export default function useMusicSearch() {
         setPending("search");
         setError("");
         setResults([]);
+        setSearchCache(null);
         setSelectedTrack(null);
         setRelationships(null);
         setHasSearched(false);
@@ -31,6 +33,7 @@ export default function useMusicSearch() {
             const data = await searchMusic(term);
             if (id !== requestId.current) return;
             setResults(data.results);
+            setSearchCache(data.cache ?? null);
             setHasSearched(true);
         } catch (error) {
             if (id === requestId.current) setError(error instanceof Error ? error.message : "Search failed.");
@@ -91,7 +94,7 @@ export default function useMusicSearch() {
     }
 
     return {
-        query, setQuery, results, selectedTrack, relationships,
+        query, setQuery, results, searchCache, selectedTrack, relationships,
         loading, pending, error, hasSearched, search, selectTrack,
         history, back, openSaved, fromCrate,
     };

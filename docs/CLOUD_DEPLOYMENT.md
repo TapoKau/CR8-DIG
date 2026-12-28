@@ -245,3 +245,10 @@ Official reading: [PostgreSQL function security](https://www.postgresql.org/docs
 [Supabase verified TLS](https://supabase.com/docs/guides/database/psql),
 [Vercel Vite](https://vercel.com/docs/frameworks/frontend/vite),
 [Render FastAPI](https://render.com/docs/deploy-fastapi).
+
+### Optional metadata outage resilience
+
+See [metadata resilience study and release gate](METADATA_RESILIENCE.md).
+The optional private metadata cache must be provisioned, reviewed and enabled
+separately. A branch merge alone does not activate it; do not enable
+`CR8_DIG_METADATA_CACHE=1` before the approved migration is present.

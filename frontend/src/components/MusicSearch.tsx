@@ -1,6 +1,7 @@
 import type useMusicSearch from "../hooks/useMusicSearch";
 import TrackCard from "./TrackCard";
 import TrackArtwork from "./TrackArtwork";
+import CacheNotice from "./CacheNotice";
 
 type Music = ReturnType<typeof useMusicSearch>;
 
@@ -42,12 +43,13 @@ export default function MusicSearch({ music, onLineage, saved, onSave }: {
             {music.pending === "track" && <p role="status">Finding samples…</p>}
             {music.relationships && <div className="sample-results">
                 {music.fromCrate && <p className="subtle">Saved results from this device.</p>}
+                {music.relationships.cache && <CacheNotice evidence={music.relationships.cache} />}
                 <h3>Samples from</h3>
-                {music.relationships.samples_from.length === 0 && <p className="subtle">No documented samples.</p>}
+                {music.relationships.samples_from.length === 0 && <p className="subtle">{music.relationships.cache ? "No sources in this cached result." : "No documented samples."}</p>}
                 {music.relationships.samples_from.map(track => <TrackCard key={track.id} track={track}
                     disabled={music.loading} onClick={() => void music.selectTrack(track)} />)}
                 <h3>Sampled by</h3>
-                {music.relationships.sampled_by.length === 0 && <p className="subtle">No documented uses.</p>}
+                {music.relationships.sampled_by.length === 0 && <p className="subtle">{music.relationships.cache ? "No later uses in this cached result." : "No documented uses."}</p>}
                 {music.relationships.sampled_by.map(track => <TrackCard key={track.id} track={track}
                     disabled={music.loading} onClick={() => void music.selectTrack(track)} />)}
                 <button className="secondary lineage-link" onClick={onLineage}>Explore lineage →</button>
@@ -55,6 +57,7 @@ export default function MusicSearch({ music, onLineage, saved, onSave }: {
             </div>}
             {music.results.length > 0 && <div className="search-results">
                 {selected && <h3>Search results</h3>}
+                {music.searchCache && <CacheNotice evidence={music.searchCache} />}
                 {music.results.map(track => <TrackCard key={track.id} track={track}
                     selected={selected?.id === track.id} disabled={music.loading}
                     onClick={() => void music.selectTrack(track)} />)}

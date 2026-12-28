@@ -11,6 +11,7 @@ class Settings:
     origins: tuple[str, ...]
     recognition_limit: int
     metadata_limit: int
+    metadata_cache: bool = False
 
 
 def origin(value, cloud):
@@ -87,6 +88,10 @@ def settings_from_env(env=None):
             raise ValueError(f"{name} must be between 1 and 300.")
         return value
 
+    cache = env.get("CR8_DIG_METADATA_CACHE", "0")
+    if cache not in ("0", "1") or (cache == "1" and not cloud):
+        raise ValueError("CR8_DIG_METADATA_CACHE must be 0 or 1; enable only in cloud mode.")
+
     return Settings(cloud, database_url, allowed,
                     limit("CR8_DIG_RECOGNITION_PER_MINUTE", 12),
-                    limit("CR8_DIG_METADATA_PER_MINUTE", 45))
+                    limit("CR8_DIG_METADATA_PER_MINUTE", 45), cache == "1")

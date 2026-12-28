@@ -10,10 +10,17 @@ export interface Track {
     artwork_url?: string | null;
 }
 
+export interface CacheEvidence {
+    mode: "cached";
+    coverage: "catalogue_subset" | "recording_lookup" | "reciprocal_subset";
+    oldest_fetched_at: string;
+}
+
 export interface SearchResponse {
     query: string;
     count: number;
     results: Track[];
+    cache?: CacheEvidence;
 }
 
 export interface SampleRelationships {
@@ -22,6 +29,7 @@ export interface SampleRelationships {
     source: string;
     samples_from: Track[];
     sampled_by: Track[];
+    cache?: CacheEvidence;
 }
 
 export interface CrateEntry {
