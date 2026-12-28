@@ -105,7 +105,12 @@ def request_json(path, parameters):
                 # Never relax certificate verification to resolve a TLS failure.
                 raise _unavailable("tls", delay=60) from None
             except (requests.Timeout, requests.ConnectionError) as error:
-                reason = "timeout" if isinstance(error, requests.Timeout) else "network"
+                if isinstance(error, requests.exceptions.ConnectTimeout):
+                    reason = "connect_timeout"
+                elif isinstance(error, requests.exceptions.ReadTimeout):
+                    reason = "read_timeout"
+                else:
+                    reason = "timeout" if isinstance(error, requests.Timeout) else "network"
                 if attempt + 1 < _MAX_ATTEMPTS:
                     continue
                 raise _unavailable(reason) from None

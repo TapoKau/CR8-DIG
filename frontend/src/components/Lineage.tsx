@@ -1,6 +1,7 @@
 import type useMusicSearch from "../hooks/useMusicSearch";
 import TrackCard from "./TrackCard";
 import TrackArtwork from "./TrackArtwork";
+import CacheNotice from "./CacheNotice";
 
 export default function Lineage({ music, onDig, saved, onSave }: {
     music: ReturnType<typeof useMusicSearch>;
@@ -21,10 +22,11 @@ export default function Lineage({ music, onDig, saved, onSave }: {
         </div>
         {music.error && <p role="alert" className="error-message">{music.error}</p>}
         {music.loading && <p role="status">Finding samples…</p>}
+        {relationships?.cache && <CacheNotice evidence={relationships.cache} />}
         <div className="lineage-graph">
             <div className="graph-group">
                 <h3>Original sources</h3>
-                {relationships && !relationships.samples_from.length && <p className="subtle">No documented sources.</p>}
+                {relationships && !relationships.samples_from.length && <p className="subtle">{relationships.cache ? "No sources in this cached result." : "No documented sources."}</p>}
                 {relationships?.samples_from.map(track => <TrackCard key={track.id} track={track} disabled={music.loading}
                     onClick={() => void music.selectTrack(track)} />)}
             </div>
@@ -37,7 +39,7 @@ export default function Lineage({ music, onDig, saved, onSave }: {
             <div className="graph-connector" aria-hidden="true"><span>↓</span></div>
             <div className="graph-group">
                 <h3>Later uses</h3>
-                {relationships && !relationships.sampled_by.length && <p className="subtle">No documented uses.</p>}
+                {relationships && !relationships.sampled_by.length && <p className="subtle">{relationships.cache ? "No later uses in this cached result." : "No documented uses."}</p>}
                 {relationships?.sampled_by.map(track => <TrackCard key={track.id} track={track} disabled={music.loading}
                     onClick={() => void music.selectTrack(track)} />)}
             </div>

@@ -24,7 +24,7 @@ from src.acoustic_features import (
     read_pcm_wav, fingerprint_audio, MAX_QUERY_BYTES
 )
 from src.deployment import settings_from_env
-from src import reference_store
+from src import reference_store, metadata_cache
 from src.ml_runtime import load_catalogue
 
 SETTINGS = settings_from_env()
@@ -133,6 +133,17 @@ def metadata_unavailable(request: Request, error: MusicServiceUnavailable):
     return HTTPException(503, "Music service temporarily unavailable.", headers=headers)
 
 
+def optional_cache(request, operation, *args):
+    if SETTINGS.metadata_cache:
+        try:
+            return operation(SETTINGS, *args)
+        except metadata_cache.CacheUnavailable:
+            # A missing migration or unavailable cache must not masquerade
+            # as an empty catalogue or disable the otherwise healthy API.
+            LOGGER.warning("request_id=%s metadata_cache=unavailable", request.state.request_id)
+    return None
+
+
 @app.get("/search")
 def search_music(
     request: Request,
@@ -151,7 +162,11 @@ def search_music(
         try:
             recordings = search_recordings(q.strip(), limit)
         except MusicServiceUnavailable as error:
-            raise metadata_unavailable(request, error) from None
+            failure = metadata_unavailable(request, error)
+            cached = optional_cache(request, metadata_cache.search, q.strip(), limit)
+            if cached:
+                return {"query": q, "count": len(cached["results"]), **cached}
+            raise failure from None
         except requests.RequestException:
             raise HTTPException(503, "Music service temporarily unavailable.") from None
 
@@ -169,13 +184,19 @@ def discover_samples(request: Request, recording_id: UUID):
         try:
             relationships = get_sample_relationships(str(recording_id))
         except MusicServiceUnavailable as error:
-            raise metadata_unavailable(request, error) from None
+            failure = metadata_unavailable(request, error)
+            relationships = optional_cache(request, metadata_cache.relationships, str(recording_id))
+            if relationships is None:
+                raise failure from None
         except requests.HTTPError as error:
             if error.response is not None and error.response.status_code == 404:
                 raise HTTPException(404, "Recording not found.") from None
             raise HTTPException(503, "Music service temporarily unavailable.") from None
         except requests.RequestException:
             raise HTTPException(503, "Unable to retrieve sample relationships.") from None
+        else:
+            # Never write a degraded or failed response back as fresh evidence.
+            optional_cache(request, metadata_cache.store, str(recording_id), relationships)
 
     return {
         "recording_id": str(recording_id),
@@ -183,6 +204,7 @@ def discover_samples(request: Request, recording_id: UUID):
         "recording": relationships["recording"],
         "samples_from": relationships["samples_from"],
         "sampled_by": relationships["sampled_by"],
+        **({"cache": relationships["cache"]} if "cache" in relationships else {}),
     }
 
 
