@@ -57,3 +57,27 @@ jobs:
       - run: npm run lint
         working-directory: frontend
 
+  metric-research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-cloud.txt
+            requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      # Evaluate the frozen numeric model on the reserved fresh source split.
+      # Research outcomes, including mistakes, are retained for human review.
+      - run: python -m src.metric_study holdout --full --output .cr8dig/ci-metric
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metric-v21-holdout
+          path: .cr8dig/ci-metric/holdout.json
+          retention-days: 7

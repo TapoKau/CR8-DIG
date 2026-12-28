@@ -50,7 +50,7 @@ export async function encodeQueryWav(blob: Blob): Promise<ArrayBuffer> {
 }
 
 export async function identifyClip(blob: Blob, mode: RecognitionMode = "exact"): Promise<RecognitionResult> {
-    const endpoint = apiEndpoint(mode === "experimental" ? "/recognition?mode=experimental" : "/recognition");
+    const endpoint = apiEndpoint(mode === "exact" ? "/recognition" : `/recognition?mode=${mode}`);
     const wav = await encodeQueryWav(blob);
     let response: Response;
     try {

@@ -19,7 +19,11 @@ export default function RecognitionPanel({ recognition, clip, onExplore, musicLo
             <button type="button" className="primary" disabled={pending}
                 onClick={() => void recognition.identify(clip)}>{pending ? "Matching…" : "Identify clip"}</button>
         </div>
-        {canExploreAltered && <button type="button" className="secondary"
+        {recognition.metricAvailable && <button type="button" className="secondary"
+            disabled={pending} onClick={() => void recognition.identify(clip, "metric")}>
+            Find altered sample (experimental V2)
+        </button>}
+        {canExploreAltered && !recognition.metricAvailable && <button type="button" className="secondary"
             disabled={pending} onClick={() => void recognition.identify(clip, "experimental")}>
             Find altered sample (experimental)
         </button>}
@@ -27,7 +31,7 @@ export default function RecognitionPanel({ recognition, clip, onExplore, musicLo
         {pending && <p role="status" className="subtle">Comparing audio…</p>}
         {error && <p className="error-message" role="alert">{error}</p>}
         {experimental && <div aria-live="polite" className="recognition-results">
-            <p className="match-heading">Experimental sample search</p>
+            <p className="match-heading">{experimental.method === "metric_ml" ? "Experimental V2 sample search" : "Experimental sample search"}</p>
             {experimental.candidate ? <div className="acoustic-match">
                 <strong>{experimental.candidate.title}</strong>
                 <span>{experimental.candidate.artist}</span>
@@ -38,6 +42,8 @@ export default function RecognitionPanel({ recognition, clip, onExplore, musicLo
                         Explore documented relationships
                     </button>}
             </div> : <p>No sufficiently distinct candidate found.</p>}
+            {experimental.input_quality === "quiet" && <p className="subtle" role="status">Very quiet recording. Try recording closer to the speaker.</p>}
+            {experimental.input_quality === "clipped" && <p className="subtle" role="status">Possible clipping. Lower the speaker volume or move farther away.</p>}
             <p className="subtle">{experimental.catalogue} · {experimental.indexed_recordings} references</p>
         </div>}
         {exact && <div aria-live="polite" className="recognition-results">
