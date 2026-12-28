@@ -1,0 +1,5 @@
+# Read-only development inspection of the designated CR8 DIG project.
+# OAuth sign-in occurs when the user activates this in a trusted Codex project.
+[mcp_servers.supabase]
+url = "https://mcp.supabase.com/mcp?project_ref=acfuohtefqfnpgpdkscf&read_only=true&features=database,docs"
+required = false

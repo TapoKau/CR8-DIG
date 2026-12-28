@@ -1,0 +1,9 @@
+{
+  "name": "cr8-dig-tooling",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Development-only tooling for CR8 DIG database administration",
+  "devDependencies": {
+    "supabase": "3.8.0"
+  }
+}
