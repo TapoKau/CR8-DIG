@@ -25,15 +25,13 @@ from src.acoustic_features import (
 )
 from src.deployment import settings_from_env
 from src import reference_store, metadata_cache
-from src.ml_runtime import load_catalogue
+from src.ml_runtime import configured_catalogue
 
 SETTINGS = settings_from_env()
-# An administrator must explicitly supply the offline-built catalogue. A
-# corrupt configured artifact stops startup instead of silently changing model
-# versions or claiming a working experimental search.
-_catalogue_path = os.environ.get("CR8_DIG_ML_CATALOG")
+# The administrator must opt into a validated local catalogue or the fixed
+# original-signal preview. A bad explicit configuration fails closed.
 try:
-    ML_CATALOGUE = load_catalogue(_catalogue_path) if _catalogue_path else None
+    ML_CATALOGUE = configured_catalogue(os.environ)
 except (ValueError, OSError):
     raise RuntimeError("Configured experimental catalogue is unavailable or invalid.") from None
 
@@ -213,7 +211,10 @@ def recognition_library():
     with limited_slot(DIAGNOSTIC_SLOTS):
         enforce_budget("diagnostics", 120)
         try:
-            return {"indexed_recordings": reference_store.count(SETTINGS)}
+            result = {"indexed_recordings": reference_store.count(SETTINGS)}
+            if ML_CATALOGUE is not None:
+                result["experimental_indexed_recordings"] = len(ML_CATALOGUE.references)
+            return result
         except reference_store.StoreUnavailable:
             raise HTTPException(503, "The reference index is unavailable.") from None
 

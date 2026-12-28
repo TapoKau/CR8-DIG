@@ -12,7 +12,7 @@ export default function RecognitionPanel({ recognition, clip, onExplore, musicLo
     const { result, pending, error } = recognition;
     const experimental = result && "method" in result ? result : null;
     const exact = result && !("method" in result) ? result : null;
-    const canExploreAltered = Boolean(exact?.experimental_available || experimental);
+    const canExploreAltered = recognition.experimentalAvailable;
     return <section className="recognition-panel" aria-label="Audio recognition">
         <div className="recognition-header">
             <h3>Identify audio</h3>
@@ -21,7 +21,7 @@ export default function RecognitionPanel({ recognition, clip, onExplore, musicLo
         </div>
         {canExploreAltered && <button type="button" className="secondary"
             disabled={pending} onClick={() => void recognition.identify(clip, "experimental")}>
-            Find altered sample
+            Find altered sample (experimental)
         </button>}
         {!result && !pending && <p className="subtle">Sends the first 15 seconds to your CR8 DIG API.</p>}
         {pending && <p role="status" className="subtle">Comparing audio…</p>}
