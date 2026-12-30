@@ -37,3 +37,6 @@ outputs/
 
 # Root Supabase CLI and other Node development dependencies
 node_modules/
+
+# Local development assistant configuration
+.codex/
