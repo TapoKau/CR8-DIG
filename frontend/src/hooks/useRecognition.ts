@@ -5,6 +5,7 @@ import type { RecognitionResult, RecognitionMode } from "../types/recognition";
 export default function useRecognition() {
     const [result, setResult] = useState<RecognitionResult | null>(null);
     const [experimentalAvailable, setExperimentalAvailable] = useState(false);
+    const [metricAvailable, setMetricAvailable] = useState(false);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
     const requestId = useRef(0);
@@ -13,6 +14,7 @@ export default function useRecognition() {
         requestId.current++;
         setResult(null);
         setExperimentalAvailable(false);
+        setMetricAvailable(false);
         setPending(false);
         setError("");
     }
@@ -27,7 +29,15 @@ export default function useRecognition() {
             const response = await identifyClip(clip, mode);
             if (id === requestId.current) {
                 setResult(response);
-                setExperimentalAvailable("method" in response || Boolean(response.experimental_available));
+                if ("method" in response) {
+                    // Keep capabilities learned from the exact response when
+                    // switching between independently configured engines.
+                    if (response.method === "experimental_ml") setExperimentalAvailable(true);
+                    if (response.method === "metric_ml") setMetricAvailable(true);
+                } else {
+                    setExperimentalAvailable(Boolean(response.experimental_available));
+                    setMetricAvailable(Boolean(response.metric_available));
+                }
             }
         } catch (error) {
             if (id === requestId.current) setError(error instanceof Error ? error.message : "Recognition failed.");
@@ -35,5 +45,5 @@ export default function useRecognition() {
             if (id === requestId.current) setPending(false);
         }
     }
-    return { result, pending, error, experimentalAvailable, identify, reset };
+    return { result, pending, error, experimentalAvailable, metricAvailable, identify, reset };
 }

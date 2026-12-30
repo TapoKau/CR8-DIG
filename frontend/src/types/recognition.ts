@@ -18,11 +18,13 @@ export interface ExactRecognitionResult {
     query_fingerprints: number;
     matches: AcousticMatch[];
     experimental_available?: boolean;
+    metric_available?: boolean;
 }
 
 export interface ExperimentalRecognitionResult {
-    method: "experimental_ml";
+    method: "experimental_ml" | "metric_ml";
     model_id: string;
+    input_quality?: "quiet" | "clipped" | "normal";
     catalogue: string;
     indexed_recordings: number;
     status: "candidate" | "inconclusive";
@@ -31,4 +33,4 @@ export interface ExperimentalRecognitionResult {
 }
 
 export type RecognitionResult = ExactRecognitionResult | ExperimentalRecognitionResult;
-export type RecognitionMode = "exact" | "experimental";
+export type RecognitionMode = "exact" | "experimental" | "metric";

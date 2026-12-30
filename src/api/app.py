@@ -26,12 +26,14 @@ from src.acoustic_features import (
 from src.deployment import settings_from_env
 from src import reference_store, metadata_cache
 from src.ml_runtime import configured_catalogue
+from src.metric_runtime import configured_catalogue as configured_metric_catalogue
 
 SETTINGS = settings_from_env()
 # The administrator must opt into a validated local catalogue or the fixed
 # original-signal preview. A bad explicit configuration fails closed.
 try:
     ML_CATALOGUE = configured_catalogue(os.environ)
+    METRIC_CATALOGUE = configured_metric_catalogue(os.environ)
 except (ValueError, OSError):
     raise RuntimeError("Configured experimental catalogue is unavailable or invalid.") from None
 
@@ -214,6 +216,8 @@ def recognition_library():
             result = {"indexed_recordings": reference_store.count(SETTINGS)}
             if ML_CATALOGUE is not None:
                 result["experimental_indexed_recordings"] = len(ML_CATALOGUE.references)
+            if METRIC_CATALOGUE is not None:
+                result["metric_indexed_recordings"] = len(METRIC_CATALOGUE.references)
             return result
         except reference_store.StoreUnavailable:
             raise HTTPException(503, "The reference index is unavailable.") from None
@@ -221,6 +225,8 @@ def recognition_library():
 
 def _recognise_clip(data, mode="exact"):
     audio, rate = read_pcm_wav(data)
+    if mode == "metric":
+        return METRIC_CATALOGUE.identify(audio, rate)
     if mode == "experimental":
         return ML_CATALOGUE.identify(audio, rate)
     result = reference_store.match(SETTINGS, fingerprint_audio(audio, rate))
@@ -228,12 +234,16 @@ def _recognise_clip(data, mode="exact"):
     # search only when a validated catalogue really is loaded.
     if ML_CATALOGUE is not None:
         result["experimental_available"] = True
+    if METRIC_CATALOGUE is not None:
+        result["metric_available"] = True
     return result
 
 
 @app.post("/recognition")
-async def recognise_audio(request: Request, mode: Literal["exact", "experimental"] = "exact"):
+async def recognise_audio(request: Request, mode: Literal["exact", "experimental", "metric"] = "exact"):
     """Search exact hashes or explicitly request the separate experimental catalogue."""
+    if mode == "metric" and METRIC_CATALOGUE is None:
+        raise HTTPException(503, "V2 sample search is not configured.")
     if mode == "experimental" and ML_CATALOGUE is None:
         raise HTTPException(503, "Experimental sample search is not configured.")
     if request.headers.get("content-type", "").split(";")[0].lower() != "audio/wav":

@@ -28,6 +28,14 @@ or endorsed by these platforms.
   identify a 3–15 second excerpt of locally indexed audio, and optionally
   follow a linked MusicBrainz recording into documented sampling relationships.
 
+## Recognition V2.1 research
+
+CR8 DIG includes an independently opt-in Siamese patch embedding, robust chroma
+and alignment reranker, plus an administrator-only authorized-reference import
+workflow. See [the annotated V2 engineering guide](docs/RECOGNITION_V2.md) for
+training, reproduction, safeguards, benchmark limitations and deployment gates.
+The experiment uses original synthetic material, not a commercial catalogue.
+
 ## Run locally (Windows PowerShell)
 
 From the project root, use the existing CR8 DIG virtual environment:
@@ -188,7 +196,3 @@ See [Deployment guide](docs/CLOUD_DEPLOYMENT.md) for Vercel + Render + Supabase,
 - `scripts/bootstrap.ps1` verifies a fresh Windows clone without changing Git
   branches. Python 3.12 uses `requirements-dev.txt`; the existing local Python
   3.15 setup remains supported through `requirements.txt`.
-
-## Supabase developer tooling
-
-For the hosted catalogue setup and safe migration handoff, see [Supabase setup](supabase/README.md). The pinned CLI and local configuration are developer-only; no production schema is changed by installation or initialization.
